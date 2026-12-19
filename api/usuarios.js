@@ -127,6 +127,3 @@ export default async function handler(req, res) {
     return res.status(500).json({ sucesso: false, erro: error.message });
   }
 }
-```[cite: 10]
-
-Se quiser, pode me mandar outra rota da pasta `/api/` (como `pacientes.js`, `agenda.js` ou `prontuario.js`) para aplicarmos a mesma checagem de `modulo_chave` nela também.
