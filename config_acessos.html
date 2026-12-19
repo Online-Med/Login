@@ -244,29 +244,32 @@
     `;
   }
 
-  async function carregarUsuariosParaAcessos() {
-    const select = document.getElementById('selectUsuarioAcesso');
-    try {
-      const resp = await fetch('/api/usuarios');
-      const data = await resp.json();
-      const lista = Array.isArray(data) ? data : (data.usuarios || []);
-      usuariosCache = lista;
+async function carregarUsuariosParaAcessos() {
+  const select = document.getElementById('selectUsuarioAcesso');
+  try {
+    const resp = await fetch('/api/usuarios');
+    const data = await resp.json();
+    const lista = Array.isArray(data)
+      ? data
+      : (Array.isArray(data?.dados) ? data.dados : (Array.isArray(data?.usuarios) ? data.usuarios : []));
+    usuariosCache = lista;
 
-      if (!lista.length) {
-        select.innerHTML = '<option value="">Nenhum usuário encontrado</option>';
-        return;
-      }
-
-      select.innerHTML = '<option value="">-- Escolha um usuário --</option>' + lista.map(u => `
-        <option value="${u.id_profissional}">
-          ${u.nome} (${u.perfil || 'SEM PERFIL'}) - ID ${u.id_profissional}
-        </option>
-      `).join('');
-    } catch (err) {
-      console.error('Erro ao carregar usuários:', err);
-      select.innerHTML = '<option value="">Erro ao carregar usuários</option>';
+    if (!lista.length) {
+      select.innerHTML = '<option value="">Nenhum usuário encontrado</option>';
+      return;
     }
+
+    select.innerHTML = '<option value="">-- Escolha um usuário --</option>' + lista.map(u => `
+      <option value="${u.id_profissional}">
+        ${u.nome} (${u.perfil || 'SEM PERFIL'}) - ID ${u.id_profissional}
+      </option>
+    `).join('');
+  } catch (err) {
+    console.error('Erro ao carregar usuários:', err);
+    select.innerHTML = '<option value="">Erro ao carregar usuários</option>';
   }
+}
+
 
   window.aoSelecionarUsuario = async function() {
     const idProfissional = document.getElementById('selectUsuarioAcesso').value;
