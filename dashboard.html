@@ -70,9 +70,6 @@
     carregarMenu();
   };
 
-  // ── Interceptor global de fetch ──────────────────────────────────
-  // Adiciona automaticamente o header x-user-email em TODA chamada
-  // para /api/... sem precisar alterar cada página HTML.
   function _instalarInterceptorFetch() {
     const _fetchOriginal = window.fetch;
     window.fetch = function(url, options = {}) {
@@ -90,10 +87,49 @@
   function verificarSessao() {
     const usuario = localStorage.getItem('onlineMed_usuario');
     if (!usuario) {
-      window.location.href = 'index.html'; // Volta para o login se não houver sessão
+      window.location.href = 'index.html';
       return;
     }
     document.getElementById('user-display').innerHTML = '<i class="bi bi-person-circle me-2"></i> ' + usuario;
+  }
+
+  function obterPerfilAtual() {
+    return (localStorage.getItem('onlineMed_perfil') || '').toUpperCase();
+  }
+
+  // Gera uma chave normalizada a partir da página ou descrição do item
+  function obterChaveModulo(item) {
+    if (item.modulo_chave) return String(item.modulo_chave).toLowerCase();
+    const pag = String(item.pagina || '').replace('.html', '').toLowerCase();
+    if (pag) return pag;
+    return String(item.descricao || '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  }
+
+  // Lê permissões locais se existirem (ex: {"pacientes": true, "agenda": false})
+  function obterPermissoesLocais() {
+    try {
+      const raw = localStorage.getItem('onlineMed_permissoes');
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function itemPermitido(item, permissoesMap) {
+    if (obterPerfilAtual() === 'ADMIN') return true;
+    // Se o backend já enviou um flag explícito de permissão, respeita
+    if (typeof item.permitido === 'boolean') return item.permitido;
+    if (typeof item.acesso === 'boolean') return item.acesso;
+    // Se não há mapa de permissões configurado ainda, não bloqueia para não travar o uso inicial
+    if (!permissoesMap || typeof permissoesMap !== 'object') return true;
+
+    const chave = obterChaveModulo(item);
+    if (Object.prototype.hasOwnProperty.call(permissoesMap, chave)) {
+      return Boolean(permissoesMap[chave]);
+    }
+    return true;
   }
 
   async function carregarMenu() {
@@ -108,19 +144,61 @@
 
   function renderizarMenu(dados) {
     const container = document.getElementById('menu-items');
-    if (!dados || !dados.length) {
+    const listaBase = Array.isArray(dados) ? [...dados] : (Array.isArray(dados?.itens) ? [...dados.itens] : []);
+    const permissoesMap = (dados && typeof dados.permissoes === 'object') ? dados.permissoes : obterPermissoesLocais();
+    const isAdmin = obterPerfilAtual() === 'ADMIN';
+
+    // Garante item Central de Acessos dentro de Configurações apenas para ADMIN
+    if (isAdmin) {
+      const jaExisteCentral = listaBase.some(i => String(i.pagina || '').toLowerCase() === 'config_acessos.html');
+      if (!jaExisteCentral) {
+        const paiConfig = listaBase.find(i =>
+          !String(i.ordem).includes('.') &&
+          String(i.descricao || '').toLowerCase().includes('configur')
+        );
+        if (paiConfig) {
+          const filhosConfig = listaBase.filter(i => String(i.ordem).startsWith(paiConfig.ordem + '.'));
+          const proxIndice = filhosConfig.length + 1;
+          listaBase.push({
+            ordem: `${paiConfig.ordem}.${proxIndice}`,
+            descricao: 'Central de Acessos',
+            pagina: 'config_acessos.html',
+            icone: 'bi-shield-lock'
+          });
+        } else {
+          listaBase.push({
+            ordem: '99',
+            descricao: 'Central de Acessos',
+            pagina: 'config_acessos.html',
+            icone: 'bi-shield-lock'
+          });
+        }
+      }
+    }
+
+    if (!listaBase.length) {
       container.innerHTML = '<p class="text-muted small text-center p-3">Sem itens de menu.</p>';
       return;
     }
+
     let html = '';
-    const pais = dados.filter(item => !String(item.ordem).includes('.'));
-    
+    const pais = listaBase.filter(item => !String(item.ordem).includes('.'));
+
     pais.forEach(pai => {
-      const filhos = dados.filter(item => String(item.ordem).startsWith(pai.ordem + '.'));
+      const filhos = listaBase
+        .filter(item => String(item.ordem).startsWith(pai.ordem + '.'))
+        .filter(filho => itemPermitido(filho, permissoesMap));
+
+      const temFilhosOriginais = listaBase.some(item => String(item.ordem).startsWith(pai.ordem + '.'));
+
+      // Se o item pai tinha submenus e todos ficaram bloqueados para o usuário, esconde o pai também
+      if (temFilhosOriginais && filhos.length === 0) return;
+      if (!temFilhosOriginais && !itemPermitido(pai, permissoesMap)) return;
+
       const temFilhos = filhos.length > 0;
       const acaoPai = temFilhos ? `onclick="toggleSubmenu(this)"` : `onclick="carregarConteudo('${pai.pagina}')"`;
 
-html += `
+      html += `
   <div class="menu-grupo">
     <div class="nav-item" ${acaoPai}>
       <div>
@@ -139,7 +217,8 @@ html += `
       }
       html += '</div>';
     });
-    container.innerHTML = html;
+
+    container.innerHTML = html || '<p class="text-muted small text-center p-3">Sem módulos liberados.</p>';
   }
 
   function toggleSubmenu(elemento) {
@@ -152,25 +231,40 @@ html += `
 
   async function carregarConteudo(pagina) {
     if (!pagina) return;
+
+    // Bloqueio extra na navegação caso não seja ADMIN tentando abrir config_acessos.html
+    if (pagina.toLowerCase() === 'config_acessos.html' && obterPerfilAtual() !== 'ADMIN') {
+      Swal.fire({
+        icon: 'error',
+        title: 'Acesso restrito',
+        text: 'A Central de Acessos é exclusiva para usuários do perfil ADMIN.'
+      });
+      return;
+    }
+
     const principal = document.getElementById('corpo-paginas');
     principal.innerHTML = '<div class="text-center mt-5"><div class="spinner-border text-info"></div><br>Carregando...</div>';
 
     try {
-      const resp = await fetch(pagina); // Vercel serve arquivos .html diretamente
+      const resp = await fetch(pagina);
       if (!resp.ok) throw new Error("Página não encontrada");
       const html = await resp.text();
-      
+
       principal.innerHTML = html;
 
-      // Executa scripts da página carregada
       Array.from(principal.getElementsByTagName('script')).forEach(s => {
         const novo = document.createElement('script');
         novo.text = s.innerHTML;
         document.body.appendChild(novo).parentNode.removeChild(novo);
       });
 
-      // Ajustes de título conforme a página
-      const titulos = { 'pacientes.html': 'PACIENTES', 'agenda.html': 'AGENDA MÉDICA', 'atendimento.html': 'ATENDIMENTO', 'prontuario.html': 'PRONTUÁRIO' };
+      const titulos = {
+        'pacientes.html': 'PACIENTES',
+        'agenda.html': 'AGENDA MÉDICA',
+        'atendimento.html': 'ATENDIMENTO',
+        'prontuario.html': 'PRONTUÁRIO',
+        'config_acessos.html': 'CENTRAL DE ACESSOS'
+      };
       document.getElementById('titulo-topo').innerText = titulos[pagina] || 'CONSULTÓRIO';
 
     } catch (err) {
@@ -178,58 +272,45 @@ html += `
     }
   }
 
-// Função global para abrir modais do Bootstrap 5
-// ── Funções globais de modal (Bootstrap 5) ──────────────────────
-// REGRA: sempre tirar o foco do elemento ativo ANTES de mexer no modal.
-// O Bootstrap seta aria-hidden="true" no modal ao fechar; se ainda há
-// um elemento focado dentro dele, o browser lança o aviso aria-hidden.
-
-window.abrirModal = function(idModal) {
-  // 1. Blur no elemento focado atualmente (pode estar num modal que fechou)
-  if (document.activeElement && typeof document.activeElement.blur === 'function') {
-    document.activeElement.blur();
-  }
-  const elemento = document.getElementById(idModal);
-  if (!elemento) { console.error('Modal não encontrado: ' + idModal); return; }
-  // 2. Força blur em qualquer elemento focado DENTRO do modal alvo
-  const focusedInModal = elemento.querySelector(':focus');
-  if (focusedInModal) focusedInModal.blur();
-  // 3. Pequeno delay para o blur propagar antes do Bootstrap adicionar aria-hidden
-  setTimeout(function() {
-    bootstrap.Modal.getOrCreateInstance(elemento).show();
-  }, 20);
-};
-
-window.fecharModal = function(idModal) {
-  const elemento = document.getElementById(idModal);
-  if (!elemento) { console.error('Modal não encontrado: ' + idModal); return; }
-  // Blur ANTES do hide — impede aria-hidden com foco ativo dentro do modal
-  if (document.activeElement && elemento.contains(document.activeElement)) {
-    document.activeElement.blur();
-  }
-  const instancia = bootstrap.Modal.getInstance(elemento);
-  if (instancia) {
-    instancia.hide();
-  } else {
-    // Modal nunca foi inicializado (ex: chamado antes de show)
-    elemento.style.display = 'none';
-    elemento.classList.remove('show');
-    elemento.removeAttribute('aria-modal');
-    elemento.setAttribute('aria-hidden', 'true');
-  }
-  // Limpeza extra de backdrop travado
-  setTimeout(function() {
-    const backdrop = document.querySelector('.modal-backdrop');
-    if (backdrop) {
-      backdrop.remove();
-      document.body.classList.remove('modal-open');
-      document.body.style.overflow = '';
-      document.body.style.paddingRight = '';
+  window.abrirModal = function(idModal) {
+    if (document.activeElement && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
     }
-  }, 300);
-};
+    const elemento = document.getElementById(idModal);
+    if (!elemento) { console.error('Modal não encontrado: ' + idModal); return; }
+    const focusedInModal = elemento.querySelector(':focus');
+    if (focusedInModal) focusedInModal.blur();
+    setTimeout(function() {
+      bootstrap.Modal.getOrCreateInstance(elemento).show();
+    }, 20);
+  };
 
-  
+  window.fecharModal = function(idModal) {
+    const elemento = document.getElementById(idModal);
+    if (!elemento) { console.error('Modal não encontrado: ' + idModal); return; }
+    if (document.activeElement && elemento.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    const instancia = bootstrap.Modal.getInstance(elemento);
+    if (instancia) {
+      instancia.hide();
+    } else {
+      elemento.style.display = 'none';
+      elemento.classList.remove('show');
+      elemento.removeAttribute('aria-modal');
+      elemento.setAttribute('aria-hidden', 'true');
+    }
+    setTimeout(function() {
+      const backdrop = document.querySelector('.modal-backdrop');
+      if (backdrop) {
+        backdrop.remove();
+        document.body.classList.remove('modal-open');
+        document.body.style.overflow = '';
+        document.body.style.paddingRight = '';
+      }
+    }, 300);
+  };
+
   function fazerLogout() {
     localStorage.clear();
     window.location.href = 'index.html';
