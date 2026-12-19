@@ -53,14 +53,9 @@ export default async function handler(req, res) {
       }
 
       const { id, nome, perfil } = query;
-      if (id) {
-        const r = await fetch(
-          `${SUPABASE_URL}/rest/v1/usuarios?select=*&id_profissional=eq.${encodeURIComponent(id)}`,
-          { headers: sbHeaders }
-        );
-        const d = await r.json();
-        return res.status(200).json({ sucesso: true, usuario: d[0] });
-      }
+
+      
+`${SUPABASE_URL}/rest/v1/usuarios?select=id_profissional,nome,email,perfil,especialidade,tem_agenda&id_profissional=eq.${encodeURIComponent(id)}`
 
       let url = `${SUPABASE_URL}/rest/v1/usuarios?select=*&order=nome.asc`;
       if (nome)   url += `&nome=ilike.*${encodeURIComponent(nome)}*`;
