@@ -117,20 +117,24 @@
     }
   }
 
-  function itemPermitido(item, permissoesMap) {
-    if (obterPerfilAtual() === 'ADMIN') return true;
-    // Se o backend já enviou um flag explícito de permissão, respeita
-    if (typeof item.permitido === 'boolean') return item.permitido;
-    if (typeof item.acesso === 'boolean') return item.acesso;
-    // Se não há mapa de permissões configurado ainda, não bloqueia para não travar o uso inicial
-    if (!permissoesMap || typeof permissoesMap !== 'object') return true;
-
-    const chave = obterChaveModulo(item);
-    if (Object.prototype.hasOwnProperty.call(permissoesMap, chave)) {
-      return Boolean(permissoesMap[chave]);
-    }
+function itemPermitido(item, permissoesMap) {
+  // Apenas para apresentação do menu.
+  // A autorização real deve ser validada pela API.
+  if (obterPerfilAtual() === 'ADMIN') {
     return true;
   }
+
+  if (!permissoesMap || typeof permissoesMap !== 'object') {
+    return false;
+  }
+
+  const chave = obterChaveModulo(item);
+
+  return Object.prototype.hasOwnProperty.call(
+    permissoesMap,
+    chave
+  ) && permissoesMap[chave] === true;
+}
 
   async function carregarMenu() {
     try {
