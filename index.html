@@ -85,12 +85,17 @@ async function fazerLogin() {
 
     const dados = await response.json();
 
-    if (response.ok && dados.sucesso) {
-      localStorage.setItem('onlineMed_usuario', dados.usuario);
-      localStorage.setItem('onlineMed_email', email);
-      localStorage.setItem('onlineMed_token', btoa(email + ":" + new Date().getTime()));
-      window.location.href = "dashboard.html";
-    } else {
+if (response.ok && dados.sucesso) {
+  localStorage.setItem('onlineMed_usuario', dados.usuario);
+  localStorage.setItem('onlineMed_email', dados.email);
+  localStorage.setItem(
+    'onlineMed_perfil',
+    String(dados.perfil || '').trim().toUpperCase()
+  );
+
+  window.location.href = "dashboard.html";
+}   
+    else {
       exibirErro(dados.mensagem || "Usuário ou senha inválidos.");
     }
   } catch (err) {
