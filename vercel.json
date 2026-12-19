@@ -1,4 +1,10 @@
 {
+  "rewrites": [
+    {
+      "source": "/api/config_atendimento",
+      "destination": "/api/configuracoes?__rota=config_atendimento"
+    }
+  ],
   "crons": [
     {
       "path": "/api/keep-alive",
