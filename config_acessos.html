@@ -50,13 +50,18 @@
       <table class="table table-hover align-middle mb-0">
         <thead class="table-light">
           <tr>
-            <th style="width: 22%;">Grupo</th>
-            <th style="width: 38%;">Módulo / Tela</th>
+            <th style="width: 10%;">Ordem</th>
+            <th style="width: 20%;">Grupo</th>
+            <th style="width: 30%;">Tela / Módulo</th>
             <th style="width: 20%;">Chave</th>
             <th style="width: 20%;" class="text-center">Disponível no Menu</th>
           </tr>
         </thead>
-        <tbody id="corpoTabelaModulos"></tbody>
+        <tbody id="corpoTabelaModulos">
+          <tr>
+            <td colspan="5" class="text-center text-muted py-4">Carregando telas do menu...</td>
+          </tr>
+        </tbody>
       </table>
     </div>
   </div>
@@ -64,43 +69,131 @@
 
 <script>
 (function() {
-  // Árvore inicial de módulos (alinhada ao menu e submenus do sistema)
-  const MODULOS_SISTEMA = [
-    { chave: 'pacientes',           grupo: 'Principal',      nome: 'Pacientes' },
-    { chave: 'agenda',              grupo: 'Principal',      nome: 'Agenda' },
-    { chave: 'prontuario',          grupo: 'Principal',      nome: 'Prontuário' },
-    { chave: 'atestados',           grupo: 'Principal',      nome: 'Atestados' },
-    { chave: 'config_agenda',       grupo: 'Configurações',  nome: 'Configuração Agenda' },
-    { chave: 'config_atendimento',  grupo: 'Configurações',  nome: 'Configuração Atendimento' },
-    { chave: 'config_atestados',    grupo: 'Configurações',  nome: 'Configuração Atestados' },
-    { chave: 'cad_usuarios',        grupo: 'Cadastros',      nome: 'Usuários' },
-    { chave: 'cad_convenios',       grupo: 'Cadastros',      nome: 'Convênios' }
-  ];
-
   let usuariosCache = [];
+  let modulosDinamicos = [];
 
-  function renderizarMatrizModulos() {
+  // Normaliza chave do módulo a partir de modulo_chave, pagina ou descricao
+  function gerarChaveModulo(item) {
+    if (item.modulo_chave) return String(item.modulo_chave).toLowerCase().trim();
+    const paginaLimpa = String(item.pagina || '')
+      .replace(/\.html$/i, '')
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .toLowerCase();
+    if (paginaLimpa) return paginaLimpa;
+
+    return String(item.descricao || '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .toLowerCase();
+  }
+
+  // Compara códigos de ordem hierárquica como "1", "2", "4", "4.1", "4.2", "6.10"
+  function compararOrdem(a, b) {
+    const pa = String(a ?? '').split('.').map(n => Number(n));
+    const pb = String(b ?? '').split('.').map(n => Number(n));
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+      const va = Number.isNaN(pa[i]) ? 999999 : (pa[i] ?? -1);
+      const vb = Number.isNaN(pb[i]) ? 999999 : (pb[i] ?? -1);
+      if (va !== vb) return va - vb;
+    }
+    return 0;
+  }
+
+  // Constrói a lista de módulos diretamente dos registros de public.menu
+  function construirModulosDoMenu(itensMenu) {
+    const lista = (Array.isArray(itensMenu) ? itensMenu : [])
+      .filter(item => item && item.descricao)
+      .slice()
+      .sort((a, b) => compararOrdem(a.Ordem ?? a.ordem, b.Ordem ?? b.ordem));
+
+    const paisMap = new Map();
+    lista.forEach(item => {
+      const ordemStr = String(item.Ordem ?? item.ordem ?? '').trim();
+      if (!ordemStr.includes('.')) {
+        paisMap.set(ordemStr, item.descricao);
+      }
+    });
+
+    const chavesVistas = new Set();
+    const resultado = [];
+
+    lista.forEach(item => {
+      const ordemStr = String(item.Ordem ?? item.ordem ?? '').trim();
+      const paginaStr = String(item.pagina || '').trim().toLowerCase();
+
+      // Ignora a própria tela de configuração de acessos para não virar item comum duplicado
+      if (paginaStr === 'config_acessos.html') return;
+
+      const prefixoPai = ordemStr.includes('.') ? ordemStr.split('.')[0] : ordemStr;
+      const grupo = ordemStr.includes('.')
+        ? (paisMap.get(prefixoPai) || 'Submenu')
+        : 'Principal';
+
+      const chave = gerarChaveModulo(item);
+      if (!chave || chavesVistas.has(chave)) return;
+      chavesVistas.add(chave);
+
+      resultado.push({
+        ordem: ordemStr || '-',
+        grupo,
+        nome: item.descricao,
+        pagina: item.pagina || '',
+        chave
+      });
+    });
+
+    return resultado;
+  }
+
+  async function carregarModulosDoBanco() {
     const tbody = document.getElementById('corpoTabelaModulos');
-    tbody.innerHTML = MODULOS_SISTEMA.map(mod => `
-      <tr>
-        <td><span class="badge bg-light text-dark border">${mod.grupo}</span></td>
-        <td class="fw-semibold">${mod.nome}</td>
-        <td><code class="text-muted">${mod.chave}</code></td>
-        <td class="text-center">
-          <div class="form-check form-switch d-inline-block">
-            <input
-              class="form-check-input switch-modulo"
-              type="checkbox"
-              role="switch"
-              data-modulo="${mod.chave}"
-              id="sw_${mod.chave}"
-              onchange="atualizarContadorModulos()"
-            >
-          </div>
-        </td>
-      </tr>
-    `).join('');
-    atualizarContadorModulos();
+    try {
+      // Usa /api/menu (ou /api/acessos?origem=menu caso você crie uma rota específica)
+      const resp = await fetch('/api/menu');
+      const data = await resp.json();
+      const rawItens = Array.isArray(data)
+        ? data
+        : (Array.isArray(data?.menu) ? data.menu : (Array.isArray(data?.itens) ? data.itens : []));
+
+      modulosDinamicos = construirModulosDoMenu(rawItens);
+
+      if (!modulosDinamicos.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Nenhuma tela encontrada na tabela menu.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = modulosDinamicos.map(mod => `
+        <tr>
+          <td><code>${mod.ordem}</code></td>
+          <td><span class="badge bg-light text-dark border">${mod.grupo}</span></td>
+          <td class="fw-semibold">
+            ${mod.nome}
+            ${mod.pagina ? `<small class="text-muted d-block">${mod.pagina}</small>` : ''}
+          </td>
+          <td><code>${mod.chave}</code></td>
+          <td class="text-center">
+            <div class="form-check form-switch d-inline-block">
+              <input
+                class="form-check-input switch-modulo"
+                type="checkbox"
+                role="switch"
+                data-modulo="${mod.chave}"
+                id="sw_${mod.chave}"
+                onchange="atualizarContadorModulos()"
+              >
+            </div>
+          </td>
+        </tr>
+      `).join('');
+
+      atualizarContadorModulos();
+    } catch (err) {
+      console.error('Erro ao carregar tabela menu:', err);
+      tbody.innerHTML = '<tr><td colspan="5" class="text-center text-danger py-4">Erro ao carregar telas da tabela menu.</td></tr>';
+    }
   }
 
   window.atualizarContadorModulos = function() {
@@ -243,7 +336,6 @@
         throw new Error(resJson.mensagem || 'Falha ao gravar permissões');
       }
 
-      // Se o ADMIN editou as próprias permissões, atualiza o cache local também
       const emailLogado = localStorage.getItem('onlineMed_email');
       const usuarioAlvo = usuariosCache.find(u => String(u.id_profissional) === String(idProfissional));
       if (usuarioAlvo && usuarioAlvo.email && usuarioAlvo.email === emailLogado) {
@@ -269,7 +361,6 @@
     }
   };
 
-  renderizarMatrizModulos();
-  carregarUsuariosParaAcessos();
+  Promise.all([carregarModulosDoBanco(), carregarUsuariosParaAcessos()]);
 })();
 </script>
