@@ -47,6 +47,46 @@ export default async function handler(req, res) {
     if (method === 'GET') {
       const action = String(query.action || '');
 
+
+// --- Dentro de if (method === 'GET') ---
+if (action === 'proxima_hora') {
+  const dataDia = String(query.data || '').trim();
+  const medId = idValido(query.medico);
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dataDia) || !medId) {
+    return res.status(200).json({ sucesso: true, hora: '11:00' });
+  }
+
+  const { ok, data } = await sb(
+    `agenda?data_agenda=eq.${dataDia}&id_profissional=eq.${medId}&is_bloqueado=eq.false&select=hora_agenda`
+  );
+
+  if (!ok || !Array.isArray(data) || data.length === 0) {
+    return res.status(200).json({ sucesso: true, hora: '11:00' });
+  }
+
+  // Converte "HH:MM" para minutos e acha o maior horário do dia
+  let maxMin = null;
+  for (const row of data) {
+    const m = /^(\d{1,2}):(\d{2})/.exec(String(row.hora_agenda || '').trim());
+    if (!m) continue;
+    const totalMin = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+    if (maxMin === null || totalMin > maxMin) maxMin = totalMin;
+  }
+
+  if (maxMin === null) {
+    return res.status(200).json({ sucesso: true, hora: '11:00' });
+  }
+
+  const proxMin = Math.min(maxMin + 30, 23 * 60 + 59);
+  const hh = String(Math.floor(proxMin / 60)).padStart(2, '0');
+  const mm = String(proxMin % 60).padStart(2, '0');
+
+  return res.status(200).json({ sucesso: true, hora: `${hh}:${mm}` });
+}
+
+
+      
       // --- LISTAR CONSULTAS (tabela agenda) ---
       if (action === 'consultas_lista') {
         const filtros = ['is_bloqueado=eq.false'];
