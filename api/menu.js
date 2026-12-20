@@ -1,5 +1,5 @@
 // api/menu.js
-import { SUPABASE_URL, sbHeaders, validarSessao } from './_seguranca.js';
+import { sb, validarSessao } from './_seguranca.js';
 
 function gerarChavePagina(pagina = '') {
   return String(pagina || '')
@@ -10,41 +10,28 @@ function gerarChavePagina(pagina = '') {
 }
 
 export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+
   let sessao;
+
   try {
     sessao = await validarSessao(req);
-  } catch (e) {
-    return res.status(401).json({ erro: e.message });
+  } catch {
+    return res.status(401).json({ erro: 'Sessão inválida ou ausente.' });
   }
 
   try {
-    // Se validarSessao já retornar { email, perfil, id_profissional }, usa direto;
-    // caso contrário, busca na tabela usuarios pelo email do header
-    const emailHeader = (
-      sessao?.email ||
-      req.headers['x-user-email'] ||
-      ''
-    ).trim().toLowerCase();
+    // Identidade e perfil vêm da sessão validada no servidor.
+    // Nada vindo do navegador (header x-user-email etc.) é usado.
+    const perfilUpper = String(sessao.perfil || '').trim().toUpperCase();
 
-    if (!emailHeader) {
-      return res.status(401).json({ erro: 'Usuário não identificado na sessão.' });
+    const rMenu = await sb('menu?select=*');
+
+    if (!rMenu.ok) {
+      return res.status(502).json({ erro: 'Erro ao carregar o menu.' });
     }
 
-    const rUser = await fetch(
-      `${SUPABASE_URL}/rest/v1/usuarios?select=id_profissional,email,perfil&email=ilike.${encodeURIComponent(emailHeader)}&limit=1`,
-      { headers: sbHeaders }
-    );
-    const users = await rUser.json();
-    const usuarioBanco = Array.isArray(users) ? users[0] : null;
-
-    if (!usuarioBanco) {
-      return res.status(401).json({ erro: 'Usuário não encontrado.' });
-    }
-
-    const rMenu = await fetch(`${SUPABASE_URL}/rest/v1/menu?select=*`, {
-      headers: { ...sbHeaders, 'Prefer': 'count=exact' }
-    });
-    const rawData = await rMenu.json();
+    const rawData = rMenu.data;
 
     if (!Array.isArray(rawData) || !rawData.length) {
       return res.status(200).json({ itens: [], permissoes: {} });
@@ -61,8 +48,6 @@ export default async function handler(req, res) {
       String(a.ordem).localeCompare(String(b.ordem), undefined, { numeric: true })
     );
 
-    const perfilUpper = String(usuarioBanco.perfil || '').toUpperCase();
-
     if (perfilUpper === 'ADMIN') {
       return res.status(200).json({
         itens: menuTratado,
@@ -71,16 +56,14 @@ export default async function handler(req, res) {
       });
     }
 
-    // Busca permissões do usuário na tabela permissoes_usuarios
-    const rPerm = await fetch(
-      `${SUPABASE_URL}/rest/v1/permissoes_usuarios?select=modulo_chave,permitido&id_profissional=eq.${encodeURIComponent(usuarioBanco.id_profissional)}`,
-      { headers: sbHeaders }
+    const rPerm = await sb(
+      `permissoes_usuarios?select=modulo_chave,permitido&id_profissional=eq.${encodeURIComponent(sessao.id_profissional)}`
     );
-    const permsRows = await rPerm.json();
 
     const mapaPermissoes = {};
-    if (Array.isArray(permsRows)) {
-      permsRows.forEach(p => {
+
+    if (rPerm.ok && Array.isArray(rPerm.data)) {
+      rPerm.data.forEach(p => {
         if (p.modulo_chave) {
           mapaPermissoes[String(p.modulo_chave).toLowerCase()] = Boolean(p.permitido);
         }
@@ -90,8 +73,7 @@ export default async function handler(req, res) {
     const itensFiltrados = menuTratado.filter(item => {
       const pagLower = String(item.pagina || '').toLowerCase();
       if (pagLower === 'config_acessos.html') return false;
-      const chave = gerarChavePagina(item.pagina);
-      return Boolean(mapaPermissoes[chave]);
+      return Boolean(mapaPermissoes[gerarChavePagina(item.pagina)]);
     });
 
     return res.status(200).json({
@@ -101,6 +83,7 @@ export default async function handler(req, res) {
     });
 
   } catch (error) {
-    return res.status(500).json({ erro: error.message });
+    console.error('[api/menu] Erro:', error.message);
+    return res.status(500).json({ erro: 'Erro interno ao carregar o menu.' });
   }
 }
