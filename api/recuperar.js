@@ -1,117 +1,234 @@
-import { SUPABASE_URL, SERVICE_KEY, gerarSenhaAleatoria, buscarConfig } from './_seguranca.js';
+// api/recuperar.js
+// Recuperação de senha por código (OTP) usando o Supabase Auth + seu Gmail (nodemailer).
+//
+// Passo 1  POST { acao: 'solicitar', email }
+//          -> gera o código no Supabase (sem enviar e-mail) e envia pelo seu Gmail
+// Passo 2  POST { acao: 'redefinir', email, codigo, nova_senha }
+//          -> valida o código, grava a nova senha e encerra todas as sessões antigas
 import nodemailer from 'nodemailer';
+import {
+  SUPABASE_URL,
+  ANON_KEY,
+  sb,
+  authAdmin,
+  buscarConfig,
+  lerJson
+} from './_seguranca.js';
 
-export default async function handler(req, res) {
-  // Define o header de resposta logo no início
-  res.setHeader('Content-Type', 'application/json');
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-  if (req.method !== 'POST') {
-    return res.status(405).json({ sucesso: false, mensagem: 'Método não permitido' });
-  }
+// Intervalo mínimo entre códigos para o mesmo usuário.
+// (Pedir código NÃO altera a senha, então não precisa mais ser 15 min.)
+const INTERVALO_MINUTOS = 2;
 
-  const { email } = req.body || {};
-  if (!email) {
-    return res.status(400).json({ sucesso: false, mensagem: "E-mail obrigatório." });
-  }
+// Mesma resposta exista o e-mail ou não (evita descobrir quem é cadastrado)
+const MENSAGEM_GENERICA =
+  'Se o e-mail estiver cadastrado, enviamos um código de verificação. ' +
+  `Se você pediu há pouco, aguarde ${INTERVALO_MINUTOS} minutos antes de tentar de novo.`;
 
-  const adminHeaders = {
-    'apikey': SERVICE_KEY,
-    'Authorization': `Bearer ${SERVICE_KEY}`,
+function senhaForte(senha) {
+  return (
+    typeof senha === 'string' &&
+    senha.length >= 10 &&
+    senha.length <= 72 &&
+    /[A-Za-z]/.test(senha) &&
+    /\d/.test(senha)
+  );
+}
+
+async function authPublico(caminho, metodo, corpo = null, token = null) {
+  const headers = {
+    apikey: ANON_KEY,
     'Content-Type': 'application/json'
   };
 
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const r = await fetch(`${SUPABASE_URL}/auth/v1/${caminho}`, {
+    method: metodo,
+    headers,
+    ...(corpo ? { body: JSON.stringify(corpo) } : {})
+  });
+
+  let data = null;
+
   try {
-    // 1. Busca o usuário no banco usando a nova URL API para evitar o aviso de 'deprecation'
-    const consultaUrl = new URL(`${SUPABASE_URL}/rest/v1/usuarios`);
-    consultaUrl.searchParams.set('email', `eq.${email.trim().toLowerCase()}`);
-    consultaUrl.searchParams.set('select', 'id_profissional,ultimo_reset_at');
+    data = await r.json();
+  } catch {
+    data = null;
+  }
 
-    const resUser = await fetch(consultaUrl.toString(), { headers: adminHeaders });
+  return { ok: r.ok, status: r.status, data };
+}
 
-    if (!resUser.ok) {
-      throw new Error("Erro ao consultar usuários: HTTP " + resUser.status);
+async function enviarCodigo(destino, codigo) {
+  // Prefira variáveis de ambiente da Vercel (GMAIL_USER / GMAIL_APP_PASSWORD).
+  // Se não existirem, usa a tabela configuracoes como antes.
+  const gmailUser = process.env.GMAIL_USER || await buscarConfig('email_cadastrado');
+  const gmailPass = process.env.GMAIL_APP_PASSWORD || await buscarConfig('email_senha_api');
+
+  if (!gmailUser || !gmailPass) {
+    throw new Error('Configuracoes de e-mail ausentes');
+  }
+
+  const transporter = nodemailer.createTransport({
+    service: 'gmail',
+    auth: { user: gmailUser, pass: gmailPass }
+  });
+
+  await transporter.sendMail({
+    from: `"Suporte Online-Med" <${gmailUser}>`,
+    to: destino,
+    subject: 'Código de recuperação de acesso - Online-Med',
+    html: `
+      <div style="font-family:sans-serif;max-width:500px;padding:20px;border:1px solid #eee;border-radius:10px;">
+        <h2 style="color:#0089a5;">Recuperação de acesso</h2>
+        <p>Use o código abaixo na tela de login do <strong>Online-Med</strong> para criar uma nova senha:</p>
+        <div style="background:#f8f9fa;padding:20px;text-align:center;font-size:30px;letter-spacing:6px;
+                    font-weight:bold;color:#0089a5;border-radius:5px;border:1px dashed #0089a5;">
+          ${codigo}
+        </div>
+        <p style="margin-top:20px;font-size:13px;color:#666;">
+          O código expira em pouco tempo. Se você não pediu a recuperação, ignore este e-mail:
+          sua senha continua a mesma.
+        </p>
+      </div>`
+  });
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+
+  if (req.method !== 'POST') {
+    return res.status(405).json({ sucesso: false, mensagem: 'Metodo nao permitido' });
+  }
+
+  if (!ANON_KEY) {
+    console.error('[recuperar] SUPABASE_ANON_KEY nao configurada');
+    return res.status(500).json({ sucesso: false, mensagem: 'Servico indisponivel' });
+  }
+
+  const body = lerJson(req);
+
+  if (!body) {
+    return res.status(400).json({ sucesso: false, mensagem: 'Dados invalidos' });
+  }
+
+  const acao = String(body.acao || '').toLowerCase();
+  const email = String(body.email || '').trim().toLowerCase();
+
+  if (!EMAIL_REGEX.test(email) || email.length > 160) {
+    return res.status(400).json({ sucesso: false, mensagem: 'Informe um e-mail válido.' });
+  }
+
+  try {
+    // ---------- PASSO 1: gerar e enviar o código ----------
+    if (acao === 'solicitar') {
+      const resposta = () =>
+        res.status(200).json({ sucesso: true, mensagem: MENSAGEM_GENERICA });
+
+      const { ok, data } = await sb(
+        `usuarios?select=id_profissional,auth_user_id,ultimo_reset_at&email=eq.${encodeURIComponent(email)}&limit=1`
+      );
+
+      const usuario = ok && Array.isArray(data) ? data[0] : null;
+
+      // Não cadastrado ou ainda sem acesso no Auth: responde igual, não envia nada
+      if (!usuario || !usuario.auth_user_id) return resposta();
+
+      if (usuario.ultimo_reset_at) {
+        const minutos = (Date.now() - new Date(usuario.ultimo_reset_at).getTime()) / 60000;
+        if (minutos < INTERVALO_MINUTOS) return resposta();
+      }
+
+      // O Supabase gera o código mas NÃO envia e-mail (quem envia é o Gmail abaixo)
+      const link = await authAdmin('generate_link', 'POST', { type: 'recovery', email });
+      const codigo = link.data?.email_otp;
+
+      if (!link.ok || !codigo) {
+        console.error('[recuperar.solicitar] generate_link status', link.status);
+        return resposta();
+      }
+
+      try {
+        await enviarCodigo(email, codigo);
+      } catch (e) {
+        console.error('[recuperar.solicitar] e-mail:', e.message);
+        return resposta();
+      }
+
+      await sb(
+        `usuarios?id_profissional=eq.${usuario.id_profissional}`,
+        'PATCH',
+        { ultimo_reset_at: new Date().toISOString() },
+        { Prefer: 'return=minimal' }
+      );
+
+      return resposta();
     }
 
-    const usuarios = await resUser.json();
+    // ---------- PASSO 2: validar código e trocar senha ----------
+    if (acao === 'redefinir') {
+      const codigo = String(body.codigo || '').replace(/\s+/g, '');
 
-    if (!usuarios || !Array.isArray(usuarios) || usuarios.length === 0) {
-      // Retornamos 200 com sucesso:false para evitar erros 404 de console que te confundiram
-      return res.status(200).json({ sucesso: false, mensagem: "E-mail não cadastrado no sistema." });
-    }
+      if (!/^\d{6,10}$/.test(codigo)) {
+        return res.status(400).json({ sucesso: false, mensagem: 'Código inválido.' });
+      }
 
-    const usuario = usuarios[0];
-
-    // 2. Trava de segurança: só 1 reset a cada 15 minutos
-    if (usuario?.ultimo_reset_at) {
-      const ultimaVez = new Date(usuario.ultimo_reset_at);
-      const agora = new Date();
-      const difMinutos = (agora - ultimaVez) / (1000 * 60);
-
-      if (difMinutos < 15) {
-        const falta = Math.ceil(15 - difMinutos);
-        return res.status(429).json({
+      if (!senhaForte(body.nova_senha)) {
+        return res.status(400).json({
           sucesso: false,
-          mensagem: `Aguarde ${falta} minuto(s) para solicitar uma nova senha.`
+          mensagem: 'A senha deve ter de 10 a 72 caracteres, com letras e números.'
         });
       }
+
+      const v = await authPublico('verify', 'POST', {
+        type: 'recovery',
+        email,
+        token: codigo
+      });
+
+      const token = v.data?.access_token;
+
+      if (!v.ok || !token) {
+        return res.status(400).json({
+          sucesso: false,
+          mensagem: 'Código inválido ou expirado.'
+        });
+      }
+
+      const up = await authPublico('user', 'PUT', { password: body.nova_senha }, token);
+
+      // Encerra TODAS as sessões (inclusive a criada pelo código)
+      await authPublico('logout?scope=global', 'POST', null, token);
+
+      if (!up.ok) {
+        const codigoErro = up.data?.error_code || up.data?.code;
+
+        const mensagem =
+          codigoErro === 'same_password'
+            ? 'A nova senha deve ser diferente da atual.'
+            : codigoErro === 'weak_password'
+              ? 'Senha muito fraca. Use uma senha mais difícil de adivinhar.'
+              : 'Não foi possível definir a senha. Solicite um novo código.';
+
+        return res.status(400).json({ sucesso: false, mensagem });
+      }
+
+      return res.status(200).json({
+        sucesso: true,
+        mensagem: 'Senha alterada. Entre com a nova senha.'
+      });
     }
 
-    // 3. Busca credenciais de e-mail (Gmail)
-    const gmailUser = await buscarConfig('email_cadastrado');
-    const gmailPass = await buscarConfig('email_senha_api');
-
-    if (!gmailUser || !gmailPass) {
-      throw new Error("Configurações de e-mail ausentes no banco (tabela configuracoes).");
-    }
-
-    // 4. Gera nova senha e seu hash
-    const novaSenha = gerarSenhaAleatoria();
-    const senhaHash = "HASH_" + Buffer.from(novaSenha).toString('base64');
-
-    // 5. Envia o e-mail via Nodemailer
-    const transporter = nodemailer.createTransport({
-      service: 'gmail',
-      auth: { user: gmailUser, pass: gmailPass }
-    });
-
-    await transporter.sendMail({
-      from: `"Suporte Online-Med" <${gmailUser}>`,
-      to: email.trim(),
-      subject: '🔑 Recuperação de Acesso - Online-Med',
-      html: `
-        <div style="font-family:sans-serif;max-width:500px;padding:20px;border:1px solid #eee;border-radius:10px;">
-          <h2 style="color:#0089a5;">Nova senha gerada</h2>
-          <p>Você solicitou a recuperação de acesso para o sistema <strong>Online-Med</strong>.</p>
-          <p>Sua nova senha temporária é:</p>
-          <div style="background:#f8f9fa;padding:20px;text-align:center;font-size:26px;
-                      font-weight:bold;color:#0089a5;border-radius:5px;border:1px dashed #0089a5;">
-            ${novaSenha}
-          </div>
-          <p style="margin-top:20px;font-size:13px;color:#666;">
-            Por segurança, você só poderá solicitar um novo reset em 15 minutos.
-          </p>
-        </div>`
-    });
-
-    // 6. Atualiza a senha e o timestamp no banco
-    const updateUrl = new URL(`${SUPABASE_URL}/rest/v1/usuarios`);
-    updateUrl.searchParams.set('id_profissional', `eq.${usuario.id_profissional}`);
-
-    const updateRes = await fetch(updateUrl.toString(), {
-      method: 'PATCH',
-      headers: adminHeaders,
-      body: JSON.stringify({ 
-        senha: senhaHash, 
-        ultimo_reset_at: new Date().toISOString() 
-      })
-    });
-
-    if (!updateRes.ok) throw new Error("Falha ao atualizar a senha no banco.");
-
-    return res.status(200).json({ sucesso: true, mensagem: "E-mail enviado com sucesso!" });
+    return res.status(400).json({ sucesso: false, mensagem: 'Ação inválida.' });
 
   } catch (error) {
-    console.error("recuperar.js ERRO:", error.message);
-    return res.status(500).json({ sucesso: false, mensagem: "Erro técnico: " + error.message });
+    console.error('[recuperar] Erro:', error.message);
+
+    return res.status(500).json({
+      sucesso: false,
+      mensagem: 'Erro interno. Tente novamente.'
+    });
   }
 }
