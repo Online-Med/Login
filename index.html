@@ -29,28 +29,28 @@
     <div class="form-box">
       <h2 style="font-weight: bold; color: #333;">Online-Med</h2>
       <p class="text-muted">Saúde Consultórios <span class="badge bg-info">V 1.2.2026</span></p>
-      
+
       <div class="mt-4">
         <div class="input-group mb-3">
           <span class="input-group-text"><i class="bi bi-person"></i></span>
-          <input type="email" id="email" class="form-control" placeholder="E-mail">
+          <input type="email" id="email" class="form-control" placeholder="E-mail" autocomplete="username">
         </div>
-        
+
         <div class="input-group mb-3">
           <span class="input-group-text"><i class="bi bi-lock"></i></span>
-          <input type="password" id="senha" class="form-control" placeholder="Senha">
+          <input type="password" id="senha" class="form-control" placeholder="Senha" autocomplete="current-password">
         </div>
-        
+
         <div class="text-end mb-3">
-          <a href="#" class="text-decoration-none small" style="color: #0089a5;" onclick="recuperarSenha()">Esqueceu sua senha?</a>
+          <a href="#" class="text-decoration-none small" style="color: #0089a5;" onclick="recuperarSenha(); return false;">Esqueceu sua senha?</a>
         </div>
-        
+
         <button class="btn btn-entrar w-100" id="btnAcao" onclick="fazerLogin()">Entrar</button>
-        
+
         <div id="erro"></div>
         <div class="loader spinner-border text-info" role="status"></div>
       </div>
-      
+
       <div class="mt-5 text-muted small">
         <i class="bi bi-shield-check"></i> Protegido por Online-Med
       </div>
@@ -63,12 +63,9 @@
 <script>
 // --- FUNÇÃO DE LOGIN ---
 async function fazerLogin() {
-  const email = document.getElementById('email').value;
+  const email = document.getElementById('email').value.trim();
   const senha = document.getElementById('senha').value;
-  const btn = document.getElementById('btnAcao');
-  const erroDiv = document.getElementById('erro');
-  const loader = document.querySelector('.loader');
-  
+
   if (!email || !senha) {
     exibirErro("Preencha todos os campos.");
     return;
@@ -85,17 +82,11 @@ async function fazerLogin() {
 
     const dados = await response.json();
 
-if (response.ok && dados.sucesso) {
-  localStorage.setItem('onlineMed_usuario', dados.usuario);
-  localStorage.setItem('onlineMed_email', dados.email);
-  localStorage.setItem(
-    'onlineMed_perfil',
-    String(dados.perfil || '').trim().toUpperCase()
-  );
-
-  window.location.href = "dashboard.html";
-}   
-    else {
+    if (response.ok && dados.sucesso) {
+      // O dashboard consulta /api/login (cookie) para saber quem é o usuário.
+      // Nada de identidade/perfil fica guardado no navegador.
+      window.location.href = "dashboard.html";
+    } else {
       exibirErro(dados.mensagem || "Usuário ou senha inválidos.");
     }
   } catch (err) {
@@ -106,46 +97,114 @@ if (response.ok && dados.sucesso) {
   }
 }
 
-// --- FUNÇÃO DE RECUPERAÇÃO DE SENHA ---
+// --- RECUPERAÇÃO DE SENHA POR CÓDIGO ---
+async function chamarRecuperar(corpo) {
+  const response = await fetch('/api/recuperar', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(corpo)
+  });
+  const json = await response.json().catch(function () { return {}; });
+  return { ok: response.ok && json.sucesso, mensagem: json.mensagem };
+}
+
 async function recuperarSenha() {
-  const email = document.getElementById('email').value;
-  const erroDiv = document.getElementById('erro');
-  
-  if (!email) {
-    exibirErro("Digite seu e-mail no campo acima para recuperar a senha.");
-    return;
-  }
-
-  // Feedback visual simples
-  const originalLinkColor = "#0089a5";
-  exibirErro("Processando recuperação..."); 
-  erroDiv.style.color = "#0089a5"; // Muda cor para azul (informativo)
-
-  try {
-    const response = await fetch('/api/recuperar', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email })
-    });
-
-    const res = await response.json();
-
-    if (res.sucesso) {
-      Swal.fire({
-        icon: 'success',
-        title: 'E-mail enviado!',
-        html: 'Uma nova senha temporária foi enviada para <strong>' + email + '</strong>.<br><small class="text-muted">Verifique também a caixa de spam.</small>',
-        confirmButtonColor: '#0089a5',
-        confirmButtonText: 'OK'
-      });
-      erroDiv.style.display = 'none';
-    } else {
-      exibirErro(res.mensagem || "Erro ao solicitar nova senha.");
-      erroDiv.style.color = "#dc3545";
+  // Passo 1: pedir o e-mail e enviar o código
+  const passo1 = await Swal.fire({
+    title: 'Recuperar senha',
+    text: 'Informe seu e-mail para receber um código de verificação.',
+    input: 'email',
+    inputValue: document.getElementById('email').value.trim(),
+    inputPlaceholder: 'seu@email.com',
+    showCancelButton: true,
+    confirmButtonText: 'Enviar código',
+    cancelButtonText: 'Cancelar',
+    confirmButtonColor: '#0089a5',
+    showLoaderOnConfirm: true,
+    allowOutsideClick: false,
+    preConfirm: async function (valor) {
+      try {
+        const r = await chamarRecuperar({ acao: 'solicitar', email: valor });
+        if (!r.ok) {
+          Swal.showValidationMessage(r.mensagem || 'Não foi possível enviar o código.');
+          return false;
+        }
+        return valor;
+      } catch (e) {
+        Swal.showValidationMessage('Erro ao conectar com o servidor.');
+        return false;
+      }
     }
-  } catch (err) {
-    exibirErro("Erro ao conectar com o serviço de e-mail.");
-    erroDiv.style.color = "#dc3545";
+  });
+
+  if (!passo1.isConfirmed || !passo1.value) return;
+
+  redefinirComCodigo(passo1.value);
+}
+
+async function redefinirComCodigo(email) {
+  // Passo 2: código recebido + nova senha
+  const passo2 = await Swal.fire({
+    title: 'Digite o código',
+    html:
+      '<p class="small text-muted mb-2">Se o e-mail estiver cadastrado, enviamos um código. ' +
+      'Confira também o spam. A senha deve ter ao menos 10 caracteres, com letras e números.</p>' +
+      '<input id="rc-codigo" class="swal2-input" placeholder="Código" inputmode="numeric" autocomplete="one-time-code" maxlength="10">' +
+      '<input id="rc-senha" type="password" class="swal2-input" placeholder="Nova senha" autocomplete="new-password">' +
+      '<input id="rc-senha2" type="password" class="swal2-input" placeholder="Repita a nova senha" autocomplete="new-password">',
+    focusConfirm: false,
+    showCancelButton: true,
+    confirmButtonText: 'Alterar senha',
+    cancelButtonText: 'Cancelar',
+    confirmButtonColor: '#0089a5',
+    showLoaderOnConfirm: true,
+    allowOutsideClick: false,
+    preConfirm: async function () {
+      const codigo = document.getElementById('rc-codigo').value.trim();
+      const senha = document.getElementById('rc-senha').value;
+      const senha2 = document.getElementById('rc-senha2').value;
+
+      if (!codigo || !senha || !senha2) {
+        Swal.showValidationMessage('Preencha todos os campos.');
+        return false;
+      }
+      if (senha !== senha2) {
+        Swal.showValidationMessage('As senhas não conferem.');
+        return false;
+      }
+      if (senha.length < 10 || !/[A-Za-z]/.test(senha) || !/\d/.test(senha)) {
+        Swal.showValidationMessage('Use ao menos 10 caracteres, com letras e números.');
+        return false;
+      }
+
+      try {
+        const r = await chamarRecuperar({
+          acao: 'redefinir',
+          email: email,
+          codigo: codigo,
+          nova_senha: senha
+        });
+        if (!r.ok) {
+          Swal.showValidationMessage(r.mensagem || 'Não foi possível alterar a senha.');
+          return false;
+        }
+        return true;
+      } catch (e) {
+        Swal.showValidationMessage('Erro ao conectar com o servidor.');
+        return false;
+      }
+    }
+  });
+
+  if (passo2.isConfirmed && passo2.value) {
+    document.getElementById('senha').value = '';
+    document.getElementById('email').value = email;
+    Swal.fire({
+      icon: 'success',
+      title: 'Senha alterada!',
+      text: 'Entre com a sua nova senha.',
+      confirmButtonColor: '#0089a5'
+    });
   }
 }
 
@@ -160,7 +219,7 @@ function setLoading(isLoading) {
   const btn = document.getElementById('btnAcao');
   const erroDiv = document.getElementById('erro');
   const loader = document.querySelector('.loader');
-  
+
   btn.disabled = isLoading;
   if (isLoading) {
     if (erroDiv) erroDiv.style.display = 'none';
@@ -171,7 +230,8 @@ function setLoading(isLoading) {
 }
 
 document.addEventListener('keypress', function (e) {
-  if (e.key === 'Enter') fazerLogin();
+  // Enter dentro do pop-up de recuperação não pode disparar o login
+  if (e.key === 'Enter' && !Swal.isVisible()) fazerLogin();
 });
 </script>
 
