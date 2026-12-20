@@ -111,19 +111,20 @@
         <table class="table table-hover table-striped mb-0 align-middle">
           <thead class="table-light">
             <tr>
+              <th style="width: 5%;">#</th>
               <th style="width: 11%;">Data</th>
               <th style="width: 7%;">Hora</th>
-              <th style="width: 24%;">Paciente</th>
-              <th style="width: 17%;">Médico</th>
-              <th style="width: 13%;">Convênio</th>
+              <th style="width: 22%;">Paciente</th>
+              <th style="width: 16%;">Médico</th>
+              <th style="width: 12%;">Convênio</th>
               <th style="width: 9%;">Tipo</th>
               <th style="width: 11%;">Status</th>
               <th style="width: 8%;">Obs.</th>
-              <th class="text-end no-print" style="width: 7%;">Ações</th>
+              <th class="text-end no-print" style="width: 6%;">Ações</th>
             </tr>
           </thead>
           <tbody id="tbodyConsultas">
-            <tr><td colspan="9" class="text-center py-4 text-muted">Carregando...</td></tr>
+            <tr><td colspan="10" class="text-center py-4 text-muted">Carregando...</td></tr>
           </tbody>
         </table>
       </div>
@@ -222,6 +223,27 @@
     if (!iso) return '';
     const [a, m, d] = String(iso).split('-');
     return `${d}/${m}/${a}`;
+  };
+
+  const normalizarHora = (h) => {
+    const m = /^(\d{1,2}):(\d{2})/.exec(String(h || '').trim());
+    if (!m) return '00:00';
+    return `${m[1].padStart(2, '0')}:${m[2]}`;
+  };
+
+  // Ordena cronologicamente (data crescente, depois hora crescente, depois id)
+  const ordenarCronologico = (lista) => {
+    return [...lista].sort((a, b) => {
+      const da = String(a.data_agenda || '');
+      const db = String(b.data_agenda || '');
+      if (da !== db) return da.localeCompare(db);
+
+      const ha = normalizarHora(a.hora_agenda);
+      const hb = normalizarHora(b.hora_agenda);
+      if (ha !== hb) return ha.localeCompare(hb);
+
+      return (Number(a.id) || 0) - (Number(b.id) || 0);
+    });
   };
 
   async function apiFetch(url, options = {}) {
@@ -324,7 +346,7 @@
 
   async function carregarConsultas() {
     const tbody = document.getElementById('tbodyConsultas');
-    tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted">Carregando...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" class="text-center py-4 text-muted">Carregando...</td></tr>';
 
     const params = new URLSearchParams();
     params.set('action', 'consultas_lista');
@@ -343,16 +365,26 @@
 
     try {
       const res = await apiFetch(`/api/atendimento?${params.toString()}`);
-      consultasCache = res.dados || [];
+      const bruta = Array.isArray(res.dados) ? res.dados : [];
+
+      // Ordena da mais antiga para a mais recente para atribuir 1, 2, 3...
+      const cronologica = ordenarCronologico(bruta).map((item, idx) => ({
+        ...item,
+        numeroOrdem: idx + 1
+      }));
+
+      // Exibe da mais recente para a mais antiga (mantendo a mais antiga como #1 na base)
+      consultasCache = [...cronologica].reverse();
       document.getElementById('totalConsultas').textContent = `${consultasCache.length} registro(s)`;
 
       if (!consultasCache.length) {
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted">Nenhuma consulta encontrada.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" class="text-center py-4 text-muted">Nenhuma consulta encontrada.</td></tr>';
         return;
       }
 
       tbody.innerHTML = consultasCache.map(c => `
         <tr>
+          <td class="fw-semibold text-muted">${c.numeroOrdem}</td>
           <td>${fmtData(c.data_agenda)}</td>
           <td>${c.hora_agenda || ''}</td>
           <td>${c.paciente_nome || ''} ${c.paciente_id ? `<small class="text-muted">(#${c.paciente_id})</small>` : ''}</td>
@@ -360,7 +392,7 @@
           <td>${c.convenio || ''}</td>
           <td>${c.tipo || ''}</td>
           <td><span class="badge bg-secondary">${c.status || ''}</span></td>
-          <td class="text-truncate" style="max-width: 160px;" title="${(c.observacao || '').replace(/"/g, '&quot;')}">${c.observacao || ''}</td>
+          <td class="text-truncate" style="max-width: 150px;" title="${(c.observacao || '').replace(/"/g, '&quot;')}">${c.observacao || ''}</td>
           <td class="text-end no-print">
             <button type="button" class="btn btn-sm btn-outline-primary btn-editar-cons" data-id="${c.id}" title="Editar">
               <i class="bi bi-pencil"></i>
@@ -373,7 +405,7 @@
         btn.addEventListener('click', () => abrirEdicao(Number(btn.dataset.id)));
       });
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="9" class="text-danger text-center py-3">Erro ao carregar: ${err.message}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="10" class="text-danger text-center py-3">Erro ao carregar: ${err.message}</td></tr>`;
     }
   }
 
