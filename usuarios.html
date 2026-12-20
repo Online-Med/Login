@@ -20,39 +20,58 @@
                 </tr>
             </thead>
             <tbody id="tabelaUsuarios">
-                </tbody>
+            </tbody>
         </table>
     </div>
 </div>
 
 <script>
-async function carregarUsuarios() {
-    const res = await fetch('/api/usuarios');
-    const json = await res.json();
-    const corpo = document.getElementById('tabelaUsuarios');
-    corpo.innerHTML = '';
-
-    json.dados.forEach(u => {
-        corpo.innerHTML += `
-            <tr>
-                <td>${u.id_profissional}</td>
-                <td>${u.nome}</td>
-                <td><span class="badge bg-info">${u.perfil}</span></td>
-                <td>${u.especialidade || '-'}</td>
-                <td>${u.tem_agenda}</td>
-                <td>${u.crm || '-'}</td>
-                <td class="text-center">
-                    <button class="btn btn-sm btn-outline-primary" onclick="editarUsuario(${u.id_profissional})">
-                        <i class="bi bi-pencil"></i>
-                    </button>
-                </td>
-            </tr>`;
+// Escapa texto vindo do banco antes de usar em innerHTML (evita XSS armazenado)
+function escaparHtml(valor) {
+    return String(valor == null ? '' : valor).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
+}
+
+async function carregarUsuarios() {
+    const corpo = document.getElementById('tabelaUsuarios');
+
+    try {
+        const res = await fetch('/api/usuarios');
+        const json = await res.json();
+
+        if (!res.ok || !json.sucesso) {
+            corpo.innerHTML = '<tr><td colspan="7" class="text-danger text-center">' +
+                escaparHtml(json.erro || 'Não foi possível carregar os usuários.') + '</td></tr>';
+            return;
+        }
+
+        corpo.innerHTML = json.dados.map(function (u) {
+            const id = Number(u.id_profissional);
+            return '<tr>' +
+                '<td>' + id + '</td>' +
+                '<td>' + escaparHtml(u.nome) + '</td>' +
+                '<td><span class="badge bg-info">' + escaparHtml(u.perfil) + '</span></td>' +
+                '<td>' + escaparHtml(u.especialidade || '-') + '</td>' +
+                '<td>' + escaparHtml(u.tem_agenda) + '</td>' +
+                '<td>' + escaparHtml(u.crm || '-') + '</td>' +
+                '<td class="text-center">' +
+                    '<button class="btn btn-sm btn-outline-primary" onclick="editarUsuario(' + id + ')">' +
+                        '<i class="bi bi-pencil"></i>' +
+                    '</button>' +
+                '</td>' +
+            '</tr>';
+        }).join('');
+    } catch (e) {
+        console.error(e);
+        corpo.innerHTML = '<tr><td colspan="7" class="text-danger text-center">Erro ao carregar usuários.</td></tr>';
+    }
 }
 carregarUsuarios();
 
 function novoUsuario() {
     window.ehEdicaoUsuario = false;
+    window.idUsuarioEdicao = null;
     carregarConteudo('cadastro_usuarios.html');
 }
 
