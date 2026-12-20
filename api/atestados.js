@@ -1,114 +1,186 @@
 // api/atestados.js
 //
 // GET  ?action=profissionais                     → lista profissionais
-// GET  ?action=config&id_profissional=X          → toda config do profissional (chave→valor)
+// GET  ?action=config&id_profissional=X          → config do profissional (chave→valor)
 // GET  ?action=get&id=X                          → atestado por ID
 // GET  ?action=lista&paciente_id=X               → histórico de atestados do paciente
 // GET  ?action=buscar_paciente&termo=X           → busca por nome/pcod/cpf
-// POST ?action=salvar_config                     → upsert em configuracoes (body: [{mascara,chave_config,id_profissional,valor}])
+// POST ?action=salvar_config                     → upsert em configuracoes
 // POST ?action=gerar                             → salva atestado gerado
 // PATCH?id=X                                     → atualiza atestado
 // DELETE?id=X                                    → exclui atestado
-//
-// Tabelas necessárias:
-//   configuracoes (mascara text, chave_config text, id_profissional int, valor text,
-//                  PRIMARY KEY (mascara, chave_config, id_profissional))
-//   atestados (id bigserial PK, id_profissional int, paciente_id text,
-//              paciente_nome text, tipo_atestado text, corpo_renderizado text,
-//              variaveis jsonb, cid text, data_emissao date,
-//              hora_emissao time, created_at timestamptz DEFAULT now())
-//   profissionais (já existente no sistema)
-//   pacientes     (já existente no sistema)
 
-import { sb, validarSessao } from './_seguranca.js';
+import {
+  sb,
+  validarSessao,
+  exigirModulo,
+  lerJson,
+  idValido
+} from './_seguranca.js';
 
-export default async function handler(req, res) {
-  try { await validarSessao(req); } catch (e) {
-    return res.status(401).json({ erro: e.message });
+// ⚠️ AJUSTE se a chave do módulo for outra (nome da página sem .html)
+const MODULOS = ['atestados', 'atendimento'];
+
+const RE_PACIENTE = /^[A-Za-z0-9_-]{1,40}$/;
+const RE_DATA = /^\d{4}-\d{2}-\d{2}$/;
+const RE_HORA = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+
+// A tabela configuracoes também guarda credenciais (e-mail/senha de envio).
+// Estas chaves NUNCA saem nem entram por esta API.
+const CHAVE_SENSIVEL = /(senha|pass|secret|token|api|smtp|email|key)/i;
+
+const falha = (res, status, erro) =>
+  res.status(status).json({ sucesso: false, erro });
+
+const limparTermo = v =>
+  String(v ?? '').replace(/[*,()%\\]/g, ' ').trim().slice(0, 60);
+
+function limparAtestado(body) {
+  const d = {};
+  const tem = c => Object.prototype.hasOwnProperty.call(body, c);
+
+  if (tem('id_profissional')) {
+    const n = idValido(body.id_profissional);
+    if (!n) return { erro: 'id_profissional inválido.' };
+    d.id_profissional = n;
   }
 
-  const { method, query } = req;
-  const { action, id, id_profissional, paciente_id, termo } = query;
+  if (tem('paciente_id')) {
+    const v = String(body.paciente_id ?? '');
+    if (v && !RE_PACIENTE.test(v)) return { erro: 'paciente_id inválido.' };
+    d.paciente_id = v || null;
+  }
+
+  if (tem('paciente_nome'))     d.paciente_nome     = String(body.paciente_nome ?? '').slice(0, 160);
+  if (tem('tipo_atestado'))     d.tipo_atestado     = String(body.tipo_atestado ?? '').slice(0, 80);
+  if (tem('corpo_renderizado')) d.corpo_renderizado = String(body.corpo_renderizado ?? '').slice(0, 20000);
+  if (tem('cid'))               d.cid               = String(body.cid ?? '').slice(0, 200);
+
+  if (tem('variaveis')) {
+    const v = body.variaveis;
+    if (v !== null && typeof v !== 'object') return { erro: 'variaveis inválidas.' };
+    d.variaveis = v;
+  }
+
+  if (tem('data_emissao')) {
+    if (!RE_DATA.test(String(body.data_emissao))) return { erro: 'data_emissao inválida.' };
+    d.data_emissao = String(body.data_emissao);
+  }
+
+  if (tem('hora_emissao')) {
+    if (!RE_HORA.test(String(body.hora_emissao))) return { erro: 'hora_emissao inválida.' };
+    d.hora_emissao = String(body.hora_emissao);
+  }
+
+  return { dados: d };
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+
+  let sessao;
+
+  try {
+    sessao = await validarSessao(req);
+  } catch {
+    return res.status(401).json({ erro: 'Sessão inválida ou ausente.' });
+  }
+
+  if (!(await exigirModulo(sessao, MODULOS))) {
+    return res.status(403).json({ sucesso: false, erro: 'Sem permissão para acessar atestados.' });
+  }
+
+  const isAdmin = String(sessao.perfil || '').trim().toUpperCase() === 'ADMIN';
+  const meuId = Number(sessao.id_profissional);
+
+  const { method } = req;
+  const query = req.query || {};
+  const action = String(query.action || '');
 
   try {
     // ─── GET ─────────────────────────────────────────────────────
     if (method === 'GET') {
 
       if (action === 'profissionais') {
-        // Tabela: usuarios | filtra apenas quem tem tem_agenda = 'SIM' ou perfil MEDICO
         const { ok, data } = await sb(
           `usuarios?or=(tem_agenda.eq.SIM,perfil.eq.MEDICO)&order=nome.asc&select=id_profissional,nome,especialidade,crm`
         );
         return res.status(200).json(ok ? data || [] : []);
       }
 
-      if (action === 'config' && id_profissional) {
+      if (action === 'config') {
+        const idp = idValido(query.id_profissional);
+        if (!idp) return res.status(400).json({ erro: 'id_profissional inválido.' });
+
         const { ok, data } = await sb(
-          `configuracoes?id_profissional=eq.${id_profissional}&select=mascara,chave_config,valor`
+          `configuracoes?id_profissional=eq.${idp}&select=mascara,chave_config,valor`
         );
+
         if (!ok) return res.status(200).json({});
-        // Transforma array em mapa { chave_config: valor }
+
         const mapa = {};
-        (data || []).forEach(r => { mapa[r.chave_config] = r.valor; });
+        (data || []).forEach(r => {
+          if (!CHAVE_SENSIVEL.test(String(r.chave_config))) {
+            mapa[r.chave_config] = r.valor;
+          }
+        });
         return res.status(200).json(mapa);
       }
 
-      if (action === 'get' && id) {
+      if (action === 'get') {
+        const id = idValido(query.id);
+        if (!id) return res.status(400).json({ erro: 'id inválido.' });
+
         const { ok, data } = await sb(`atestados?id=eq.${id}&select=*`);
         return res.status(200).json(ok ? (data && data[0]) || null : null);
       }
 
-      if (action === 'lista' && paciente_id) {
+      if (action === 'lista') {
+        const pid = String(query.paciente_id || '');
+        if (!RE_PACIENTE.test(pid)) return res.status(400).json({ erro: 'paciente_id inválido.' });
+
         const { ok, data } = await sb(
-          `atestados?paciente_id=eq.${paciente_id}&order=created_at.desc&select=*`
+          `atestados?paciente_id=eq.${encodeURIComponent(pid)}&order=created_at.desc&select=*`
         );
         return res.status(200).json(ok ? data || [] : []);
       }
 
-      if (action === 'buscar_paciente' && termo) {
-        const t = termo.trim();
-        // Versão sem qualquer pontuação (263.659.458-25 → 26365945825)
+      if (action === 'buscar_paciente') {
+        const t = limparTermo(query.termo);
+
+        if (t.length < 2) return res.status(200).json([]);
+
         const tLimpo = t.replace(/[.\-\/\s]/g, '');
-        // Versão sem pontos mas mantendo hífen (263.659.458-25 → 263659458-25)
         const tSemPonto = t.replace(/\./g, '');
+        const sel = 'select=pcod,Nome,Documento,Data_Nascimento,Celular';
+        const enc = encodeURIComponent;
 
-        try {
-          // Queries individuais (sem or() que tem problemas com pontuação na URL)
-          // rodam em paralelo para não atrasar a resposta
-          const promises = [
-            // 1. Busca por nome (case insensitive, parcial)
-            sb(`pacientes?Nome=ilike.*${t}*&limit=10&select=pcod,Nome,Documento,Data_Nascimento,Celular`),
-            // 2. Busca por CPF exatamente como digitado
-            sb(`pacientes?Documento=ilike.*${t}*&limit=10&select=pcod,Nome,Documento,Data_Nascimento,Celular`),
-          ];
+        const promises = [
+          sb(`pacientes?Nome=ilike.*${enc(t)}*&limit=10&${sel}`),
+          sb(`pacientes?Documento=ilike.*${enc(t)}*&limit=10&${sel}`)
+        ];
 
-          // 3. CPF sem pontuação (só adiciona se for diferente do original)
-          if (tLimpo !== t) {
-            promises.push(sb(`pacientes?Documento=ilike.*${tLimpo}*&limit=10&select=pcod,Nome,Documento,Data_Nascimento,Celular`));
-          }
-          // 4. CPF sem ponto mas com hífen
-          if (tSemPonto !== t && tSemPonto !== tLimpo) {
-            promises.push(sb(`pacientes?Documento=ilike.*${tSemPonto}*&limit=10&select=pcod,Nome,Documento,Data_Nascimento,Celular`));
-          }
-          // 5. Busca por pcod exato (só números)
-          if (/^\d+$/.test(t)) {
-            promises.push(sb(`pacientes?pcod=eq.${t}&limit=5&select=pcod,Nome,Documento,Data_Nascimento,Celular`));
-          }
-
-          const results = await Promise.all(promises);
-
-          // Mescla e deduplica por pcod
-          const mapa = new Map();
-          results.forEach(({ ok, data }) => {
-            if (ok && Array.isArray(data)) {
-              data.forEach(p => { if (p.pcod) mapa.set(String(p.pcod), p); });
-            }
-          });
-
-          return res.status(200).json(Array.from(mapa.values()).slice(0, 15));
-        } catch (e) {
-          return res.status(200).json([]);
+        if (tLimpo && tLimpo !== t) {
+          promises.push(sb(`pacientes?Documento=ilike.*${enc(tLimpo)}*&limit=10&${sel}`));
         }
+        if (tSemPonto !== t && tSemPonto !== tLimpo) {
+          promises.push(sb(`pacientes?Documento=ilike.*${enc(tSemPonto)}*&limit=10&${sel}`));
+        }
+        if (/^\d+$/.test(t)) {
+          const p = idValido(t);
+          if (p) promises.push(sb(`pacientes?pcod=eq.${p}&limit=5&${sel}`));
+        }
+
+        const results = await Promise.all(promises);
+
+        const mapa = new Map();
+        results.forEach(({ ok, data }) => {
+          if (ok && Array.isArray(data)) {
+            data.forEach(p => { if (p.pcod) mapa.set(String(p.pcod), p); });
+          }
+        });
+
+        return res.status(200).json(Array.from(mapa.values()).slice(0, 15));
       }
 
       return res.status(400).json({ erro: 'Parâmetro action inválido.' });
@@ -116,25 +188,77 @@ export default async function handler(req, res) {
 
     // ─── POST ────────────────────────────────────────────────────
     if (method === 'POST') {
-      const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+      const corpoBruto = typeof req.body === 'string' ? (() => { try { return JSON.parse(req.body); } catch { return null; } })() : req.body;
 
       if (action === 'salvar_config') {
-        // body = array de { mascara, chave_config, id_profissional, valor }
-        const registros = Array.isArray(body) ? body : [body];
-        const { ok, data } = await sb(
+        const lista = Array.isArray(corpoBruto) ? corpoBruto : (corpoBruto ? [corpoBruto] : []);
+
+        if (!lista.length || lista.length > 200) {
+          return falha(res, 400, 'Dados inválidos.');
+        }
+
+        const registros = [];
+
+        for (const r of lista) {
+          if (!r || typeof r !== 'object') return falha(res, 400, 'Registro inválido.');
+
+          const idp = idValido(r.id_profissional);
+          const chave = String(r.chave_config ?? '');
+
+          if (!idp || !/^[A-Za-z0-9_.-]{1,80}$/.test(chave)) {
+            return falha(res, 400, 'Registro inválido.');
+          }
+
+          if (CHAVE_SENSIVEL.test(chave)) {
+            return falha(res, 403, 'Chave de configuração não permitida.');
+          }
+
+          // cada profissional configura só o próprio modelo (ADMIN pode todos)
+          if (!isAdmin && idp !== meuId) {
+            return falha(res, 403, 'Você só pode alterar as suas próprias configurações.');
+          }
+
+          registros.push({
+            mascara: String(r.mascara ?? '').slice(0, 60),
+            chave_config: chave,
+            id_profissional: idp,
+            valor: String(r.valor ?? '').slice(0, 20000)
+          });
+        }
+
+        const { ok } = await sb(
           'configuracoes',
           'POST',
           registros,
-          { 'Prefer': 'resolution=merge-duplicates,return=minimal' }
+          { Prefer: 'resolution=merge-duplicates,return=minimal' }
         );
-        return res.status(200).json(ok ? { sucesso: true } : { sucesso: false, erro: JSON.stringify(data) });
+
+        return ok
+          ? res.status(200).json({ sucesso: true })
+          : falha(res, 502, 'Erro ao salvar configurações.');
       }
 
       if (action === 'gerar') {
-        if (!body.id_profissional) return res.status(400).json({ sucesso: false, erro: 'id_profissional obrigatório.' });
-        if (!body.created_at) body.created_at = new Date().toISOString();
-        const { ok, data } = await sb('atestados', 'POST', body, { 'Prefer': 'return=representation' });
-        if (!ok) return res.status(200).json({ sucesso: false, erro: JSON.stringify(data) });
+        if (!corpoBruto || typeof corpoBruto !== 'object' || Array.isArray(corpoBruto)) {
+          return falha(res, 400, 'Dados inválidos.');
+        }
+
+        const { dados, erro } = limparAtestado(corpoBruto);
+        if (erro) return falha(res, 400, erro);
+
+        if (!dados.id_profissional) return falha(res, 400, 'id_profissional obrigatório.');
+
+        // atestado é emitido em nome do próprio profissional (ADMIN pode todos)
+        if (!isAdmin && dados.id_profissional !== meuId) {
+          return falha(res, 403, 'Você só pode emitir atestados em seu próprio nome.');
+        }
+
+        dados.created_at = new Date().toISOString(); // hora do servidor
+
+        const { ok, data } = await sb('atestados', 'POST', dados, { Prefer: 'return=representation' });
+
+        if (!ok) return falha(res, 502, 'Não foi possível salvar o atestado.');
+
         const criado = Array.isArray(data) ? data[0] : data;
         return res.status(200).json({ sucesso: true, id: criado?.id, dados: criado });
       }
@@ -142,25 +266,43 @@ export default async function handler(req, res) {
       return res.status(400).json({ erro: 'action inválido.' });
     }
 
-    // ─── PATCH ───────────────────────────────────────────────────
-    if (method === 'PATCH') {
+    // ─── PATCH / DELETE: só o dono do atestado (ou ADMIN) ───────
+    if (method === 'PATCH' || method === 'DELETE') {
+      const id = idValido(query.id);
       if (!id) return res.status(400).json({ erro: 'id obrigatório.' });
-      const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
-      const { ok, data } = await sb(`atestados?id=eq.${id}`, 'PATCH', body, { 'Prefer': 'return=minimal' });
-      return res.status(200).json(ok ? { sucesso: true } : { sucesso: false, erro: JSON.stringify(data) });
-    }
 
-    // ─── DELETE ──────────────────────────────────────────────────
-    if (method === 'DELETE') {
-      if (!id) return res.status(400).json({ erro: 'id obrigatório.' });
-      const { ok } = await sb(`atestados?id=eq.${id}`, 'DELETE');
-      return res.status(200).json(ok ? { sucesso: true } : { sucesso: false });
+      const atual = await sb(`atestados?id=eq.${id}&select=id_profissional&limit=1`);
+
+      if (!atual.ok) return falha(res, 502, 'Erro ao consultar o atestado.');
+      if (!Array.isArray(atual.data) || !atual.data.length) return falha(res, 404, 'Atestado não encontrado.');
+
+      if (!isAdmin && Number(atual.data[0].id_profissional) !== meuId) {
+        return falha(res, 403, 'Este atestado pertence a outro profissional.');
+      }
+
+      if (method === 'DELETE') {
+        const { ok } = await sb(`atestados?id=eq.${id}`, 'DELETE');
+        return ok ? res.status(200).json({ sucesso: true }) : falha(res, 502, 'Não foi possível excluir.');
+      }
+
+      const body = lerJson(req);
+      if (!body) return falha(res, 400, 'Dados inválidos.');
+
+      const { dados, erro } = limparAtestado(body);
+      if (erro) return falha(res, 400, erro);
+
+      delete dados.id_profissional; // o autor do atestado não muda
+
+      if (!Object.keys(dados).length) return falha(res, 400, 'Nada para atualizar.');
+
+      const { ok } = await sb(`atestados?id=eq.${id}`, 'PATCH', dados, { Prefer: 'return=minimal' });
+      return ok ? res.status(200).json({ sucesso: true }) : falha(res, 502, 'Não foi possível atualizar.');
     }
 
     return res.status(405).json({ erro: 'Método não permitido.' });
 
   } catch (error) {
-    console.error('atestados.js error:', error);
-    return res.status(500).json({ sucesso: false, erro: error.message });
+    console.error('[api/atestados] Erro:', error.message);
+    return falha(res, 500, 'Erro interno ao processar atestados.');
   }
 }
