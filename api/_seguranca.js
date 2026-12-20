@@ -260,3 +260,85 @@ export async function buscarConfig(idOuChave) {
 
   return config;
 }
+
+// ════════════════════════════════════════════════════════════════════
+//  ADICIONADO: utilitários compartilhados pelas rotas
+// ════════════════════════════════════════════════════════════════════
+
+// Le o corpo JSON com seguranca (retorna null se invalido)
+export function lerJson(req) {
+  try {
+    const corpo =
+      typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+
+    return corpo && typeof corpo === 'object' && !Array.isArray(corpo)
+      ? corpo
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+// Valida identificador numerico positivo (aceita so digitos)
+export function idValido(valor) {
+  if (!/^\d{1,15}$/.test(String(valor ?? ''))) return null;
+
+  const numero = Number(valor);
+
+  return Number.isSafeInteger(numero) && numero > 0 ? numero : null;
+}
+
+// Chamadas a API administrativa do Supabase Auth (criar/alterar/excluir usuarios)
+export async function authAdmin(path, method = 'GET', body = null) {
+  if (!SERVICE_KEY) {
+    return { ok: false, status: 0, data: null, error: 'Chave do servidor nao configurada' };
+  }
+
+  try {
+    const response = await fetch(
+      `${SUPABASE_URL}/auth/v1/admin/${path}`,
+      {
+        method,
+        headers: {
+          apikey: SERVICE_KEY,
+          Authorization: `Bearer ${SERVICE_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        ...(body !== null ? { body: JSON.stringify(body) } : {})
+      }
+    );
+
+    const text = await response.text();
+    let data = null;
+
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = text;
+      }
+    }
+
+    return { ok: response.ok, status: response.status, data };
+  } catch (error) {
+    console.error('[seguranca.authAdmin]', error.message);
+    return { ok: false, status: 0, data: null, error: 'Falha na comunicacao com o Auth' };
+  }
+}
+
+// Autorizacao por modulo: ADMIN sempre pode; os demais dependem de permissoes_usuarios.
+// Use em TODA rota de dados (pacientes, agenda, prontuario...):
+//   if (!(await exigirModulo(sessao, 'pacientes'))) return res.status(403)...
+export async function exigirModulo(sessao, modulo) {
+  if (String(sessao?.perfil || '').trim().toUpperCase() === 'ADMIN') {
+    return true;
+  }
+
+  if (!sessao?.id_profissional) return false;
+
+  const { ok, data } = await sb(
+    `permissoes_usuarios?select=permitido&id_profissional=eq.${encodeURIComponent(sessao.id_profissional)}&modulo_chave=eq.${encodeURIComponent(String(modulo).toLowerCase())}&limit=1`
+  );
+
+  return ok && Array.isArray(data) && data[0]?.permitido === true;
+}
