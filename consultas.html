@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Panorama de Consultas</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-light p-3">
+  <div class="container-fluid">
+    <div class="card shadow-sm mb-3">
+      <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+        <h5 class="mb-0"><i class="bi bi-calendar3 me-2"></i>Consultas</h5>
+        <a href="inserir_consultas.html" class="btn btn-sm btn-light">
+          <i class="bi bi-plus-lg me-1"></i>Nova Consulta
+        </a>
+      </div>
+      <div class="card-body">
+        <form id="formFiltro" class="row g-2 align-items-end">
+          <div class="col-md-2">
+            <label class="form-label mb-1">Data Início</label>
+            <input type="date" id="f_inicio" class="form-control form-control-sm">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label mb-1">Data Fim</label>
+            <input type="date" id="f_fim" class="form-control form-control-sm">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label mb-1">Paciente</label>
+            <input type="text" id="f_paciente" class="form-control form-control-sm" placeholder="Buscar por nome...">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label mb-1">Médico</label>
+            <select id="f_medico" class="form-select form-select-sm">
+              <option value="">Todos</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label mb-1">Convênio</label>
+            <select id="f_convenio" class="form-select form-select-sm">
+              <option value="">Todos</option>
+            </select>
+          </div>
+          <div class="col-md-1 d-grid">
+            <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-search"></i></button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="card shadow-sm">
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover table-striped mb-0 align-middle">
+            <thead class="table-light">
+              <tr>
+                <th>Data</th>
+                <th>Hora</th>
+                <th>Paciente</th>
+                <th>Médico</th>
+                <th>Convênio</th>
+                <th>Tipo</th>
+                <th>Status</th>
+                <th>Obs.</th>
+                <th class="text-end">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyConsultas">
+              <tr><td colspan="9" class="text-center py-4 text-muted">Carregando...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card-footer text-muted small" id="totalRegistros">0 registros</div>
+    </div>
+  </div>
+
+  <!-- Modal de Edição -->
+  <div class="modal fade" id="modalEditar" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        <form id="formEditar">
+          <div class="modal-header">
+            <h5 class="modal-title">Editar Consulta</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body row g-3">
+            <input type="hidden" id="edit_id">
+            <div class="col-md-4">
+              <label class="form-label">Data</label>
+              <input type="date" id="edit_data" class="form-control" required>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Hora</label>
+              <input type="time" id="edit_hora" class="form-control" required>
+            </div>
+            <div class="col-md-5">
+              <label class="form-label">Médico</label>
+              <select id="edit_medico" class="form-select" required></select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Paciente</label>
+              <input type="text" id="edit_paciente" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Convênio</label>
+              <select id="edit_convenio" class="form-select"></select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Tipo</label>
+              <select id="edit_tipo" class="form-select">
+                <option value="CONSULTA">CONSULTA</option>
+                <option value="RETORNO">RETORNO</option>
+                <option value="EXAME">EXAME</option>
+                <option value="PROCEDIMENTO">PROCEDIMENTO</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Status</label>
+              <select id="edit_status" class="form-select">
+                <option value="ATENDIDO">ATENDIDO</option>
+                <option value="AGUARDANDO">AGUARDANDO</option>
+                <option value="CONFIRMADO">CONFIRMADO</option>
+                <option value="FALTOU">FALTOU</option>
+                <option value="CANCELADO">CANCELADO</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Modalidade</label>
+              <select id="edit_modalidade" class="form-select">
+                <option value="PRESENCIAL">PRESENCIAL</option>
+                <option value="ONLINE">ONLINE</option>
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label">Observação</label>
+              <textarea id="edit_obs" class="form-control" rows="2"></textarea>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary">Salvar Alterações</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    const SUPABASE_URL = 'SUA_URL_DO_SUPABASE';
+    const SUPABASE_KEY = 'SUA_ANON_KEY_DO_SUPABASE';
+    const db = window.supabaseClient || supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let mapaMedicos = {};
+    let modalEditar;
+    let listaAtual = [];
+
+    const hoje = new Date().toISOString().split('T')[0];
+    document.getElementById('f_inicio').value = hoje;
+    document.getElementById('f_fim').value = hoje;
+
+    async function inicializar() {
+      modalEditar = new bootstrap.Modal(document.getElementById('modalEditar'));
+
+      const { data: medicos } = await db
+        .from('usuarios')
+        .select('id_profissional, nome')
+        .eq('perfil', 'MEDICO')
+        .order('nome');
+
+      if (medicos) {
+        const opts = medicos.map(m => {
+          mapaMedicos[m.id_profissional] = m.nome;
+          return `<option value="${m.id_profissional}">${m.nome}</option>`;
+        }).join('');
+        document.getElementById('f_medico').innerHTML = '<option value="">Todos</option>' + opts;
+        document.getElementById('edit_medico').innerHTML = opts;
+      }
+
+      const { data: convenios } = await db
+        .from('convenios')
+        .select('CONVENIO')
+        .order('CONVENIO');
+
+      if (convenios) {
+        const opts = convenios.map(c => `<option value="${c.CONVENIO}">${c.CONVENIO}</option>`).join('');
+        document.getElementById('f_convenio').innerHTML = '<option value="">Todos</option>' + opts;
+        document.getElementById('edit_convenio').innerHTML = '<option value="">Selecione...</option>' + opts;
+      }
+
+      buscarConsultas();
+    }
+
+    function formatarDataBR(iso) {
+      if (!iso) return '';
+      const [a, m, d] = iso.split('-');
+      return `${d}/${m}/${a}`;
+    }
+
+    async function buscarConsultas() {
+      const inicio = document.getElementById('f_inicio').value;
+      const fim = document.getElementById('f_fim').value;
+      const paciente = document.getElementById('f_paciente').value.trim();
+      const medico = document.getElementById('f_medico').value;
+      const convenio = document.getElementById('f_convenio').value;
+
+      let query = db
+        .from('agenda')
+        .select('*')
+        .eq('is_bloqueado', false)
+        .order('data_agenda', { ascending: false })
+        .order('hora_agenda', { ascending: true });
+
+      if (inicio) query = query.gte('data_agenda', inicio);
+      if (fim) query = query.lte('data_agenda', fim);
+      if (paciente) query = query.ilike('paciente_nome', `%${paciente}%`);
+      if (medico) query = query.eq('id_profissional', parseInt(medico, 10));
+      if (convenio) query = query.eq('convenio', convenio);
+
+      const { data, error } = await query;
+      const tbody = document.getElementById('tbodyConsultas');
+
+      if (error) {
+        tbody.innerHTML = `<tr><td colspan="9" class="text-danger text-center py-3">Erro: ${error.message}</td></tr>`;
+        return;
+      }
+
+      listaAtual = data || [];
+      document.getElementById('totalRegistros').textContent = `${listaAtual.length} registro(s)`;
+
+      if (listaAtual.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted">Nenhuma consulta encontrada.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = listaAtual.map(c => `
+        <tr>
+          <td>${formatarDataBR(c.data_agenda)}</td>
+          <td>${c.hora_agenda || ''}</td>
+          <td>${c.paciente_nome || ''}</td>
+          <td>${mapaMedicos[c.id_profissional] || c.id_profissional || ''}</td>
+          <td>${c.convenio || ''}</td>
+          <td>${c.tipo || ''}</td>
+          <td><span class="badge bg-secondary">${c.status || ''}</span></td>
+          <td class="text-truncate" style="max-width: 150px;" title="${c.observacao || ''}">${c.observacao || ''}</td>
+          <td class="text-end">
+            <button class="btn btn-sm btn-outline-primary" onclick="abrirEdicao(${c.id})">
+              <i class="bi bi-pencil"></i>
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function abrirEdicao(id) {
+      const c = listaAtual.find(x => x.id === id);
+      if (!c) return;
+      document.getElementById('edit_id').value = c.id;
+      document.getElementById('edit_data').value = c.data_agenda || '';
+      document.getElementById('edit_hora').value = c.hora_agenda || '';
+      document.getElementById('edit_medico').value = c.id_profissional || '';
+      document.getElementById('edit_paciente').value = c.paciente_nome || '';
+      document.getElementById('edit_convenio').value = c.convenio || '';
+      document.getElementById('edit_tipo').value = c.tipo || 'CONSULTA';
+      document.getElementById('edit_status').value = c.status || 'ATENDIDO';
+      document.getElementById('edit_modalidade').value = c.modalidade || 'PRESENCIAL';
+      document.getElementById('edit_obs').value = c.observacao || '';
+      modalEditar.show();
+    }
+
+    document.getElementById('formFiltro').addEventListener('submit', (e) => {
+      e.preventDefault();
+      buscarConsultas();
+    });
+
+    document.getElementById('formEditar').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = parseInt(document.getElementById('edit_id').value, 10);
+      const update = {
+        data_agenda: document.getElementById('edit_data').value,
+        hora_agenda: document.getElementById('edit_hora').value,
+        id_profissional: parseInt(document.getElementById('edit_medico').value, 10),
+        paciente_nome: document.getElementById('edit_paciente').value.trim(),
+        convenio: document.getElementById('edit_convenio').value,
+        tipo: document.getElementById('edit_tipo').value,
+        status: document.getElementById('edit_status').value,
+        modalidade: document.getElementById('edit_modalidade').value,
+        observacao: document.getElementById('edit_obs').value.trim() || null
+      };
+
+      const { error } = await db.from('agenda').update(update).eq('id', id);
+      if (error) {
+        alert('Erro ao atualizar: ' + error.message);
+      } else {
+        modalEditar.hide();
+        buscarConsultas();
+      }
+    });
+
+    inicializar();
+  </script>
+</body>
+</html>
