@@ -161,6 +161,18 @@ if (action === 'proxima_hora') {
       const body = lerJson(req);
       if (!body) return falha(res, 400, 'Dados inválidos.');
 
+      // --- mostar o default para o horario
+let agendaId = idValido(body.agenda_id);
+if (!agendaId) {
+  const rMax = await sb('atendimentos?select=agenda_id&order=agenda_id.desc&limit=1');
+  const atualMax = rMax.ok && Array.isArray(rMax.data) && rMax.data[0]
+    ? parseInt(rMax.data[0].agenda_id, 10) || 0
+    : 0;
+  agendaId = atualMax + 1;
+}
+body.agenda_id = agendaId;
+
+
       // --- CRIAR CONSULTA NA AGENDA ---
       if (String(query.action || body.action || '') === 'consultas_criar') {
         const idProfissional = idValido(body.id_profissional);
