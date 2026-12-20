@@ -292,7 +292,7 @@
     if (conv) params.set('convenio', conv);
 
     try {
-      const res = await apiFetch(`/api/consultas?${params.toString()}`);
+      const res = await apiFetch(`/api/atendimento?${params.toString()}`);
       consultasCache = res.dados || [];
       document.getElementById('totalConsultas').textContent = `${consultasCache.length} registro(s)`;
 
@@ -356,7 +356,7 @@
     e.preventDefault();
     const id = Number(document.getElementById('ed_id').value);
     try {
-      await apiFetch(`/api/consultas?id=${id}`, {
+      await apiFetch(`/api/atendimento?id=${id}`, {
         method: 'PATCH',
         body: JSON.stringify({
           data_agenda: document.getElementById('ed_data').value,
