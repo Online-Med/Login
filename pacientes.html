@@ -30,18 +30,18 @@
           <tr class="bg-light">
             <td></td>
             <td>
-              <input type="text" id="f_nome" class="form-control form-control-sm" 
-                     placeholder="Filtrar Nome... + Enter" 
+              <input type="text" id="f_nome" class="form-control form-control-sm"
+                     placeholder="Filtrar Nome... + Enter"
                      onkeyup="if(event.key==='Enter') carregarPacientes(0)">
             </td>
             <td>
-              <input type="text" id="f_cpf" class="form-control form-control-sm" 
-                     placeholder="CPF + Enter" 
+              <input type="text" id="f_cpf" class="form-control form-control-sm"
+                     placeholder="CPF + Enter"
                      onkeyup="if(event.key==='Enter') carregarPacientes(0)">
             </td>
             <td>
-              <input type="text" id="f_celular" class="form-control form-control-sm" 
-                     placeholder="Celular + Enter" 
+              <input type="text" id="f_celular" class="form-control form-control-sm"
+                     placeholder="Celular + Enter"
                      onkeyup="if(event.key==='Enter') carregarPacientes(0)">
             </td>
             <td><input type="text" class="form-control form-control-sm" disabled></td>
@@ -67,9 +67,17 @@
     paginaAtualPacientes = 0;
   }
 
+  // Escapa texto do banco antes de usar em innerHTML (evita XSS armazenado:
+  // um nome de paciente malicioso executaria código na sessão de quem abrir a lista)
+  function escPaciente(valor) {
+    return String(valor == null ? '' : valor).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
   // NOVA FUNÇÃO: Garante que o sistema saiba que é um NOVO cadastro
   function abrirNovoPaciente() {
-    window.ehEdicao = false; 
+    window.ehEdicao = false;
     const titulo = document.getElementById('titulo-topo');
     if (titulo) titulo.innerText = "NOVO CADASTRO DE PACIENTE";
     carregarConteudo('cadastro_pacientes.html');
@@ -87,13 +95,19 @@
     const celular = document.getElementById('f_celular')?.value || "";
 
     try {
-      const url = `/api/pacientes?pagina=${pagina}&nome=${nome}&documento=${cpf}&celular=${celular}`;
+      const url = '/api/pacientes?pagina=' + encodeURIComponent(pagina)
+        + '&nome=' + encodeURIComponent(nome)
+        + '&documento=' + encodeURIComponent(cpf)
+        + '&celular=' + encodeURIComponent(celular);
       const resp = await fetch(url);
       const res = await resp.json();
 
       if (res.sucesso) {
         renderizarTabelaPacientes(res.dados);
         renderizarPaginacaoPacientes(res);
+      } else {
+        corpo.innerHTML = '<tr><td colspan="5" class="text-center text-danger">' +
+          escPaciente(res.erro || 'Não foi possível carregar os pacientes.') + '</td></tr>';
       }
     } catch (err) {
       corpo.innerHTML = '<tr><td colspan="5" class="text-center text-danger">Erro ao conectar com a API.</td></tr>';
@@ -102,7 +116,7 @@
 
   function formatarDataBR(dataIso) {
     if (!dataIso || dataIso === "NULL" || dataIso === "-") return "-";
-    const soData = dataIso.split('T')[0];
+    const soData = String(dataIso).split('T')[0];
     const partes = soData.split('-');
     return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : dataIso;
   }
@@ -119,14 +133,14 @@
     corpo.innerHTML = lista.map(p => `
       <tr>
         <td>
-          <button class="btn btn-outline-info btn-sm" onclick="abrirEdicaoPaciente(${p.pcod})" title="Editar">
+          <button class="btn btn-outline-info btn-sm" onclick="abrirEdicaoPaciente(${Number(p.pcod)})" title="Editar">
             <i class="bi bi-pencil-square"></i>
           </button>
         </td>
-        <td><span class="fw-bold">${p.pcod} - ${p.Nome || ""}</span></td>
-        <td>${p.Documento || "-"}</td>
-        <td>${p.Celular || p.Telefone || "-"}</td>
-        <td>${formatarDataBR(p.Data_Nascimento || p["DATA NASC#"] || "-")}</td>
+        <td><span class="fw-bold">${Number(p.pcod)} - ${escPaciente(p.Nome || "")}</span></td>
+        <td>${escPaciente(p.Documento || "-")}</td>
+        <td>${escPaciente(p.Celular || p.Telefone || "-")}</td>
+        <td>${escPaciente(formatarDataBR(p.Data_Nascimento || p["DATA NASC#"] || "-"))}</td>
       </tr>
     `).join('');
   }
@@ -134,13 +148,13 @@
   function renderizarPaginacaoPacientes(res) {
     const info = document.getElementById('infoPaginacao');
     if (info) info.innerText = `Total: ${res.total} registros | Página ${paginaAtualPacientes + 1} de ${res.paginas}`;
-    
+
     const ctrl = document.getElementById('controlesPaginacao');
     if (ctrl) {
       ctrl.innerHTML = `
-        <button class="btn btn-sm btn-light border me-1" ${paginaAtualPacientes === 0 ? 'disabled' : ''} 
+        <button class="btn btn-sm btn-light border me-1" ${paginaAtualPacientes === 0 ? 'disabled' : ''}
           onclick="carregarPacientes(${paginaAtualPacientes - 1})">Anterior</button>
-        <button class="btn btn-sm btn-light border" ${paginaAtualPacientes + 1 >= res.paginas ? 'disabled' : ''} 
+        <button class="btn btn-sm btn-light border" ${paginaAtualPacientes + 1 >= res.paginas ? 'disabled' : ''}
           onclick="carregarPacientes(${paginaAtualPacientes + 1})">Próximo</button>
       `;
     }
@@ -148,7 +162,7 @@
 
   async function abrirEdicaoPaciente(pcod) {
     // Seta como EDIÇÃO para travar o DELETE no cancelar
-    window.ehEdicao = true; 
+    window.ehEdicao = true;
 
     const titulo = document.getElementById('titulo-topo');
     if (titulo) titulo.innerText = "EDITAR PACIENTE: " + pcod;
@@ -156,9 +170,9 @@
     await carregarConteudo('cadastro_pacientes.html');
 
     try {
-      const resp = await fetch(`/api/pacientes?pcod=${pcod}`);
+      const resp = await fetch(`/api/pacientes?pcod=${encodeURIComponent(pcod)}`);
       const res = await resp.json();
-      
+
       if (!res.sucesso || !res.paciente) return;
       const paciente = res.paciente;
 
@@ -171,8 +185,8 @@
 
         Object.keys(paciente).forEach(key => {
           const nomeCampo = (key === 'UF') ? 'Estado' : key;
-          const campo = form.querySelector(`[name="${nomeCampo}"]`);
-          
+          const campo = form.querySelector(`[name="${CSS.escape(nomeCampo)}"]`);
+
           if (campo) {
             if (campo.type === 'date' && paciente[key]) {
               campo.value = paciente[key].split('T')[0];
