@@ -247,7 +247,7 @@
     const nomeDigitado = document.getElementById('paciente_nome').value || inputBusca.value.replace(/\s*\(#\d+\)$/, '').trim();
 
     try {
-      await apiFetch('/api/consultas', {
+      await apiFetch('/api/atendimento', {
         method: 'POST',
         body: JSON.stringify({
           data_agenda: elData.value,
