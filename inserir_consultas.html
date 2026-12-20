@@ -1,260 +1,284 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8">
-  <title>Inserir Consultas</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-</head>
-<body class="bg-light p-3">
-  <div class="container-fluid" style="max-width: 900px;">
-    <div class="card shadow-sm">
-      <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-        <h5 class="mb-0"><i class="bi bi-calendar-plus me-2"></i>Cadastrar Consulta do Dia</h5>
-        <a href="consultas.html" class="btn btn-sm btn-light">Ver Consultas</a>
-      </div>
-      <div class="card-body">
-        <div id="alerta" class="alert d-none"></div>
+<div class="container-fluid px-0" id="viewInserirConsulta" style="max-width: 960px;">
+  <div class="card shadow-sm border-0">
+    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+      <h5 class="mb-0"><i class="bi bi-calendar-plus me-2"></i>Cadastrar Consulta do Dia</h5>
+      <button type="button" class="btn btn-sm btn-light" id="btnIrConsultas">Ver Consultas</button>
+    </div>
+    <div class="card-body">
+      <div id="alertaIns" class="alert d-none" role="alert"></div>
 
-        <form id="formConsulta" class="row g-3">
-          <div class="col-md-4">
-            <label class="form-label">Data da Consulta *</label>
-            <input type="date" id="data_agenda" class="form-control" required>
-          </div>
+      <form id="formConsulta" class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label">Data da Consulta *</label>
+          <input type="date" id="data_agenda" class="form-control" required>
+        </div>
 
-          <div class="col-md-3">
-            <label class="form-label">Hora *</label>
-            <input type="time" id="hora_agenda" class="form-control" required>
-          </div>
+        <div class="col-md-3">
+          <label class="form-label">Hora *</label>
+          <input type="time" id="hora_agenda" class="form-control" required>
+        </div>
 
-          <div class="col-md-5">
-            <label class="form-label">Médico (Profissional) *</label>
-            <select id="id_profissional" class="form-select" required>
-              <option value="">Carregando...</option>
-            </select>
-          </div>
+        <div class="col-md-5">
+          <label class="form-label">Médico (Profissional) *</label>
+          <select id="id_profissional" class="form-select" required>
+            <option value="">Carregando...</option>
+          </select>
+        </div>
 
-          <div class="col-md-8 position-relative">
-            <label class="form-label">Paciente *</label>
-            <input type="text" id="busca_paciente" class="form-control" placeholder="Digite o nome para buscar..." autocomplete="off" required>
-            <input type="hidden" id="paciente_id">
-            <input type="hidden" id="paciente_nome">
-            <div id="lista_pacientes" class="list-group position-absolute w-100 shadow-sm" style="z-index: 1000; max-height: 220px; overflow-y: auto;"></div>
-          </div>
+        <div class="col-md-8 position-relative">
+          <label class="form-label">Paciente (Nome ou pcod) *</label>
+          <input type="text" id="busca_paciente" class="form-control" placeholder="Digite o nome ou pcod para buscar..." autocomplete="off" required>
+          <input type="hidden" id="paciente_id">
+          <input type="hidden" id="paciente_nome">
+          <div id="lista_pacientes" class="list-group position-absolute w-100 shadow-sm" style="z-index: 1050; max-height: 220px; overflow-y: auto;"></div>
+        </div>
 
-          <div class="col-md-4">
-            <label class="form-label">Telefone / WhatsApp</label>
-            <input type="text" id="telefone_whatsapp" class="form-control" placeholder="(11) 99999-9999">
-          </div>
+        <div class="col-md-4">
+          <label class="form-label">Telefone / WhatsApp</label>
+          <input type="text" id="telefone_whatsapp" class="form-control" placeholder="(11) 99999-9999">
+        </div>
 
-          <div class="col-md-4">
-            <label class="form-label">Convênio *</label>
-            <select id="convenio" class="form-select" required>
-              <option value="">Carregando...</option>
-            </select>
-          </div>
+        <div class="col-md-4">
+          <label class="form-label">Convênio *</label>
+          <select id="convenio" class="form-select" required>
+            <option value="">Carregando...</option>
+          </select>
+        </div>
 
-          <div class="col-md-4">
-            <label class="form-label">Tipo</label>
-            <select id="tipo" class="form-select">
-              <option value="CONSULTA" selected>CONSULTA</option>
-              <option value="RETORNO">RETORNO</option>
-              <option value="EXAME">EXAME</option>
-              <option value="PROCEDIMENTO">PROCEDIMENTO</option>
-            </select>
-          </div>
+        <div class="col-md-4">
+          <label class="form-label">Tipo</label>
+          <select id="tipo" class="form-select">
+            <option value="CONSULTA" selected>CONSULTA</option>
+            <option value="RETORNO">RETORNO</option>
+            <option value="EXAME">EXAME</option>
+            <option value="PROCEDIMENTO">PROCEDIMENTO</option>
+          </select>
+        </div>
 
-          <div class="col-md-4">
-            <label class="form-label">Status</label>
-            <select id="status" class="form-select">
-              <option value="ATENDIDO" selected>ATENDIDO</option>
-              <option value="AGUARDANDO">AGUARDANDO</option>
-              <option value="CONFIRMADO">CONFIRMADO</option>
-              <option value="FALTOU">FALTOU</option>
-              <option value="CANCELADO">CANCELADO</option>
-            </select>
-          </div>
+        <div class="col-md-4">
+          <label class="form-label">Status</label>
+          <select id="status" class="form-select">
+            <option value="ATENDIDO" selected>ATENDIDO</option>
+            <option value="AGUARDANDO">AGUARDANDO</option>
+            <option value="CONFIRMADO">CONFIRMADO</option>
+            <option value="FALTOU">FALTOU</option>
+            <option value="CANCELADO">CANCELADO</option>
+          </select>
+        </div>
 
-          <div class="col-md-4">
-            <label class="form-label">Modalidade</label>
-            <select id="modalidade" class="form-select">
-              <option value="PRESENCIAL" selected>PRESENCIAL</option>
-              <option value="ONLINE">ONLINE</option>
-            </select>
-          </div>
+        <div class="col-md-4">
+          <label class="form-label">Modalidade</label>
+          <select id="modalidade" class="form-select">
+            <option value="PRESENCIAL" selected>PRESENCIAL</option>
+            <option value="ONLINE">ONLINE</option>
+          </select>
+        </div>
 
-          <div class="col-md-4 d-flex align-items-end gap-4 pb-2">
-            <div class="form-check">
-              <input class="form-check-input" type="checkbox" id="primeira_consulta">
-              <label class="form-check-label" for="primeira_consulta">1ª Consulta</label>
-            </div>
-            <div class="form-check">
-              <input class="form-check-input" type="checkbox" id="is_encaixe">
-              <label class="form-check-label" for="is_encaixe">Encaixe</label>
-            </div>
+        <div class="col-md-4 d-flex align-items-end gap-4 pb-2">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="primeira_consulta">
+            <label class="form-check-label" for="primeira_consulta">1ª Consulta</label>
           </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="is_encaixe">
+            <label class="form-check-label" for="is_encaixe">Encaixe</label>
+          </div>
+        </div>
 
-          <div class="col-12">
-            <label class="form-label">Observação</label>
-            <textarea id="observacao" class="form-control" rows="2" placeholder="Anotações da consulta..."></textarea>
-          </div>
+        <div class="col-12">
+          <label class="form-label">Observação</label>
+          <textarea id="observacao" class="form-control" rows="2" placeholder="Anotações da consulta..."></textarea>
+        </div>
 
-          <div class="col-12 d-flex justify-content-end gap-2">
-            <button type="reset" class="btn btn-outline-secondary" id="btnLimpar">Limpar</button>
-            <button type="submit" class="btn btn-success" id="btnSalvar">
-              <i class="bi bi-check-lg me-1"></i>Salvar Consulta
-            </button>
-          </div>
-        </form>
-      </div>
+        <div class="col-12 d-flex justify-content-end gap-2">
+          <button type="reset" class="btn btn-outline-secondary" id="btnLimpar">Limpar</button>
+          <button type="submit" class="btn btn-success" id="btnSalvar">
+            <i class="bi bi-check-lg me-1"></i>Salvar Consulta
+          </button>
+        </div>
+      </form>
     </div>
   </div>
+</div>
 
-  <script>
-    const SUPABASE_URL = 'SUA_URL_DO_SUPABASE';
-    const SUPABASE_KEY = 'SUA_ANON_KEY_DO_SUPABASE';
-    const db = window.supabaseClient || supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+<script>
+(() => {
+  const hojeLocal = () => {
+    const d = new Date();
+    const off = d.getTimezoneOffset();
+    return new Date(d.getTime() - off * 60000).toISOString().split('T')[0];
+  };
 
-    // Define a data de hoje por padrão
-    document.getElementById('data_agenda').value = new Date().toISOString().split('T')[0];
+  const elData = document.getElementById('data_agenda');
+  elData.value = hojeLocal();
 
-    function mostrarAlerta(msg, tipo = 'success') {
-      const el = document.getElementById('alerta');
-      el.className = `alert alert-${tipo}`;
-      el.textContent = msg;
-      el.classList.remove('d-none');
-      setTimeout(() => el.classList.add('d-none'), 4000);
+  const alerta = (msg, tipo = 'success') => {
+    const box = document.getElementById('alertaIns');
+    box.className = `alert alert-${tipo}`;
+    box.textContent = msg;
+    box.classList.remove('d-none');
+    setTimeout(() => box.classList.add('d-none'), 4000);
+  };
+
+  // Navegação dentro do dashboard se existir função global; senão abre consultas.html
+  document.getElementById('btnIrConsultas').addEventListener('click', () => {
+    if (typeof window.carregarPagina === 'function') {
+      window.carregarPagina('consultas.html');
+    } else if (typeof window.carregarConteudo === 'function') {
+      window.carregarConteudo('consultas.html');
+    } else {
+      window.location.href = 'consultas.html';
+    }
+  });
+
+  async function apiFetch(url, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (options.body && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+    const resp = await fetch(url, {
+      credentials: 'include',
+      ...options,
+      headers
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok || json.sucesso === false) {
+      throw new Error(json.erro || `Erro HTTP ${resp.status}`);
+    }
+    return json;
+  }
+
+  async function carregarCadastros() {
+    const selMed = document.getElementById('id_profissional');
+    const selConv = document.getElementById('convenio');
+
+    try {
+      const resMed = await apiFetch('/api/usuarios?perfil=MEDICO');
+      const medicos = resMed.dados || [];
+      selMed.innerHTML = '<option value="">Selecione...</option>' +
+        medicos.map(m => `<option value="${m.id_profissional}">${m.nome}</option>`).join('');
+    } catch (e) {
+      selMed.innerHTML = '<option value="">Erro ao carregar médicos</option>';
+      alerta('Médicos: ' + e.message, 'warning');
     }
 
-    async function carregarListas() {
-      // Médicos (public.usuarios)
-      const { data: medicos, error: errMed } = await db
-        .from('usuarios')
-        .select('id_profissional, nome')
-        .eq('perfil', 'MEDICO')
-        .order('nome');
+    try {
+      const resConv = await apiFetch('/api/convenios');
+      const convenios = resConv.dados || [];
+      selConv.innerHTML = '<option value="">Selecione...</option>' +
+        convenios.map(c => `<option value="${c.CONVENIO}">${c.CONVENIO}</option>`).join('');
+    } catch (e) {
+      selConv.innerHTML = '<option value="">Erro ao carregar convênios</option>';
+      alerta('Convênios: ' + e.message, 'warning');
+    }
+  }
 
-      const selMed = document.getElementById('id_profissional');
-      if (errMed) {
-        selMed.innerHTML = '<option value="">Erro ao carregar médicos</option>';
-      } else {
-        selMed.innerHTML = '<option value="">Selecione...</option>' +
-          medicos.map(m => `<option value="${m.id_profissional}">${m.nome}</option>`).join('');
-      }
+  // Busca paciente por nome ou pcod via /api/pacientes
+  let timerBusca;
+  const inputBusca = document.getElementById('busca_paciente');
+  const listaPac = document.getElementById('lista_pacientes');
 
-      // Convênios (public.convenios)
-      const { data: convenios, error: errConv } = await db
-        .from('convenios')
-        .select('id, CONVENIO')
-        .order('CONVENIO');
+  inputBusca.addEventListener('input', () => {
+    document.getElementById('paciente_id').value = '';
+    document.getElementById('paciente_nome').value = inputBusca.value.trim();
 
-      const selConv = document.getElementById('convenio');
-      if (errConv) {
-        selConv.innerHTML = '<option value="">Erro ao carregar convênios</option>';
-      } else {
-        selConv.innerHTML = '<option value="">Selecione...</option>' +
-          convenios.map(c => `<option value="${c.CONVENIO}">${c.CONVENIO}</option>`).join('');
-      }
+    clearTimeout(timerBusca);
+    const termo = inputBusca.value.trim();
+    if (!termo || (!/^\d+$/.test(termo) && termo.length < 2)) {
+      listaPac.innerHTML = '';
+      return;
     }
 
-    // Autocomplete de Pacientes (public.pacientes)
-    let timerBusca;
-    const inputBusca = document.getElementById('busca_paciente');
-    const listaPacientes = document.getElementById('lista_pacientes');
-
-    inputBusca.addEventListener('input', () => {
-      document.getElementById('paciente_id').value = '';
-      document.getElementById('paciente_nome').value = inputBusca.value.trim();
-
-      clearTimeout(timerBusca);
-      const termo = inputBusca.value.trim();
-      if (termo.length < 2) {
-        listaPacientes.innerHTML = '';
-        return;
-      }
-
-      timerBusca = setTimeout(async () => {
-        const { data } = await db
-          .from('pacientes')
-          .select('pcod, Nome, Celular, Telefone, Convenio')
-          .ilike('Nome', `%${termo}%`)
-          .limit(10);
-
-        if (!data || data.length === 0) {
-          listaPacientes.innerHTML = '';
+    timerBusca = setTimeout(async () => {
+      try {
+        const res = await apiFetch(`/api/pacientes?nome=${encodeURIComponent(termo)}`);
+        const pacientes = res.dados || [];
+        if (!pacientes.length) {
+          listaPac.innerHTML = '';
           return;
         }
-
-        listaPacientes.innerHTML = data.map(p => `
+        listaPac.innerHTML = pacientes.map(p => `
           <button type="button" class="list-group-item list-group-item-action"
             data-id="${p.pcod}"
-            data-nome="${p.Nome}"
-            data-tel="${p.Celular || p.Telefone || ''}"
-            data-conv="${p.Convenio || ''}">
-            <strong>${p.Nome}</strong> <small class="text-muted">(#${p.pcod})</small>
+            data-nome="${(p.Nome || '').replace(/"/g, '&quot;')}"
+            data-tel="${(p.Celular || p.Telefone || '').replace(/"/g, '&quot;')}"
+            data-conv="${(p.Convenio || '').replace(/"/g, '&quot;')}">
+            <strong>${p.Nome}</strong> <small class="text-muted">(pcod: ${p.pcod})</small>
           </button>
         `).join('');
 
-        listaPacientes.querySelectorAll('button').forEach(btn => {
+        listaPac.querySelectorAll('button').forEach(btn => {
           btn.addEventListener('click', () => {
             document.getElementById('paciente_id').value = btn.dataset.id;
             document.getElementById('paciente_nome').value = btn.dataset.nome;
-            inputBusca.value = btn.dataset.nome;
+            inputBusca.value = `${btn.dataset.nome} (#${btn.dataset.id})`;
             if (btn.dataset.tel) document.getElementById('telefone_whatsapp').value = btn.dataset.tel;
             if (btn.dataset.conv) document.getElementById('convenio').value = btn.dataset.conv;
-            listaPacientes.innerHTML = '';
+            listaPac.innerHTML = '';
           });
         });
-      }, 300);
-    });
-
-    // Fechar dropdown ao clicar fora
-    document.addEventListener('click', (e) => {
-      if (!inputBusca.contains(e.target) && !listaPacientes.contains(e.target)) {
-        listaPacientes.innerHTML = '';
+      } catch (_) {
+        listaPac.innerHTML = '';
       }
-    });
+    }, 250);
+  });
 
-    // Salvar na tabela public.agenda
-    document.getElementById('formConsulta').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const btn = document.getElementById('btnSalvar');
-      btn.disabled = true;
+  document.addEventListener('click', (e) => {
+    if (!inputBusca.contains(e.target) && !listaPac.contains(e.target)) {
+      listaPac.innerHTML = '';
+    }
+  });
 
-      const pacIdVal = document.getElementById('paciente_id').value;
-      const payload = {
-        id_profissional: parseInt(document.getElementById('id_profissional').value, 10),
-        data_agenda: document.getElementById('data_agenda').value,
-        hora_agenda: document.getElementById('hora_agenda').value,
-        paciente_id: pacIdVal ? parseInt(pacIdVal, 10) : null,
-        paciente_nome: document.getElementById('paciente_nome').value || inputBusca.value.trim(),
-        telefone_whatsapp: document.getElementById('telefone_whatsapp').value.trim() || null,
-        convenio: document.getElementById('convenio').value,
-        tipo: document.getElementById('tipo').value,
-        modalidade: document.getElementById('modalidade').value,
-        status: document.getElementById('status').value,
-        primeira_consulta: document.getElementById('primeira_consulta').checked,
-        is_encaixe: document.getElementById('is_encaixe').checked,
-        is_bloqueado: false,
-        observacao: document.getElementById('observacao').value.trim() || null
-      };
+  document.getElementById('btnLimpar').addEventListener('click', () => {
+    setTimeout(() => {
+      elData.value = hojeLocal();
+      document.getElementById('paciente_id').value = '';
+      document.getElementById('paciente_nome').value = '';
+      listaPac.innerHTML = '';
+    }, 0);
+  });
 
-      const { error } = await db.from('agenda').insert([payload]);
+  document.getElementById('formConsulta').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('btnSalvar');
+    btn.disabled = true;
+
+    const pacIdVal = document.getElementById('paciente_id').value;
+    const nomeDigitado = document.getElementById('paciente_nome').value || inputBusca.value.replace(/\s*\(#\d+\)$/, '').trim();
+
+    try {
+      await apiFetch('/api/consultas', {
+        method: 'POST',
+        body: JSON.stringify({
+          data_agenda: elData.value,
+          hora_agenda: document.getElementById('hora_agenda').value,
+          id_profissional: Number(document.getElementById('id_profissional').value),
+          paciente_id: pacIdVal ? Number(pacIdVal) : null,
+          paciente_nome: nomeDigitado,
+          telefone_whatsapp: document.getElementById('telefone_whatsapp').value.trim() || null,
+          convenio: document.getElementById('convenio').value,
+          tipo: document.getElementById('tipo').value,
+          modalidade: document.getElementById('modalidade').value,
+          status: document.getElementById('status').value,
+          primeira_consulta: document.getElementById('primeira_consulta').checked,
+          is_encaixe: document.getElementById('is_encaixe').checked,
+          observacao: document.getElementById('observacao').value.trim() || null
+        })
+      });
+
+      alerta('Consulta salva com sucesso!');
+      const dataMantida = elData.value;
+      document.getElementById('formConsulta').reset();
+      elData.value = dataMantida;
+      document.getElementById('paciente_id').value = '';
+      document.getElementById('paciente_nome').value = '';
+    } catch (err) {
+      alerta('Erro ao salvar: ' + err.message, 'danger');
+    } finally {
       btn.disabled = false;
+    }
+  });
 
-      if (error) {
-        mostrarAlerta('Erro ao salvar consulta: ' + error.message, 'danger');
-      } else {
-        mostrarAlerta('Consulta cadastrada com sucesso!');
-        document.getElementById('formConsulta').reset();
-        document.getElementById('paciente_id').value = '';
-        document.getElementById('paciente_nome').value = '';
-        document.getElementById('data_agenda').value = payload.data_agenda; // mantém a data
-      }
-    });
-
-    carregarListas();
-  </script>
-</body>
-</html>
+  carregarCadastros();
+})();
+</script>
