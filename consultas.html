@@ -218,7 +218,7 @@
   inpPac.addEventListener('input', () => {
     clearTimeout(timerSug);
     const termo = inpPac.value.trim();
-    if (!termo || (!/^\d+$/.test(termo) && termo.length < 2)) {
+    if (!termo || (!/^\d+$/.test(termo) && termo.length < 3)) {
       boxSug.innerHTML = '';
       return;
     }
@@ -243,7 +243,7 @@
       } catch (_) {
         boxSug.innerHTML = '';
       }
-    }, 250);
+    }, 350);
   });
 
   document.addEventListener('click', (e) => {
@@ -278,13 +278,14 @@
     tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted">Carregando...</td></tr>';
 
     const params = new URLSearchParams();
+    params.set('action', 'consultas_lista');
+
     const pac = inpPac.value.trim();
     const inicio = document.getElementById('f_inicio').value;
     const fim = document.getElementById('f_fim').value;
     const med = document.getElementById('f_medico').value;
     const conv = document.getElementById('f_convenio').value;
 
-    // Se buscou uma paciente específica (nome ou pcod) sem preencher datas, traz todo o histórico dela
     if (pac) params.set('paciente', pac);
     if (inicio) params.set('inicio', inicio);
     if (fim) params.set('fim', fim);
@@ -356,9 +357,10 @@
     e.preventDefault();
     const id = Number(document.getElementById('ed_id').value);
     try {
-      await apiFetch(`/api/atendimento?id=${id}`, {
+      await apiFetch(`/api/atendimento?action=consultas_atualizar&id=${id}`, {
         method: 'PATCH',
         body: JSON.stringify({
+          action: 'consultas_atualizar',
           data_agenda: document.getElementById('ed_data').value,
           hora_agenda: document.getElementById('ed_hora').value,
           id_profissional: Number(document.getElementById('ed_medico').value),
