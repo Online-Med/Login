@@ -1,5 +1,3 @@
-
-
 <div class="d-flex justify-content-between align-items-center mb-3">
     <nav aria-label="breadcrumb">
         <ol class="breadcrumb mb-0">
@@ -12,7 +10,7 @@
         <button type="button" class="btn btn-secondary" onclick="cancelarUsuario()">
             Cancelar
         </button>
-        <button type="button" class="btn btn-info text-white" onclick="salvarUsuario()">
+        <button type="button" id="btnSalvarUsuario" class="btn btn-info text-white" onclick="salvarUsuario()">
             <i class="bi bi-check-lg me-1"></i>Salvar Registro
         </button>
     </div>
@@ -23,7 +21,13 @@
         <h5 class="mb-0 text-info">Identificação e Acesso</h5>
     </div>
     <div class="card-body">
-        <form id="formUsuario">
+        <div id="avisoNovoUsuario" class="alert alert-info d-none">
+            <i class="bi bi-info-circle me-1"></i>
+            Ao salvar, o acesso é criado no sistema e o usuário recebe um código por e-mail
+            para definir a própria senha.
+        </div>
+
+        <form id="formUsuario" onsubmit="return false;">
             <div class="row g-3">
                 <div class="col-md-2">
                     <label class="form-label fw-bold">ID Profissional</label>
@@ -31,11 +35,11 @@
                 </div>
                 <div class="col-md-5">
                     <label class="form-label fw-bold">Nome Completo *</label>
-                    <input type="text" class="form-control" id="u_nome" required>
+                    <input type="text" class="form-control" id="u_nome" maxlength="120" required>
                 </div>
                 <div class="col-md-5">
                     <label class="form-label fw-bold">E-mail (Login) *</label>
-                    <input type="email" class="form-control" id="u_email" required>
+                    <input type="email" class="form-control" id="u_email" maxlength="160" required>
                 </div>
 
                 <div class="col-md-4">
@@ -49,14 +53,14 @@
                 </div>
                 <div class="col-md-3">
                     <label class="form-label fw-bold">Especialidade</label>
-                    <input type="text" class="form-control" id="u_especialidade" placeholder="Ex: Cardiologia">
+                    <input type="text" class="form-control" id="u_especialidade" placeholder="Ex: Cardiologia" maxlength="80">
                 </div>
 
                 <div class="col-md-2">
                     <label class="form-label fw-bold">CRM</label>
-                    <input type="text" class="form-control" id="u_crm" placeholder="000.000">
+                    <input type="text" class="form-control" id="u_crm" placeholder="000.000" maxlength="30">
                 </div>
-                
+
                 <div class="col-md-3">
                     <label class="form-label fw-bold d-block">Possui Agenda?</label>
                     <div class="form-check form-switch mt-2">
@@ -65,72 +69,68 @@
                     </div>
                 </div>
             </div>
-
-            <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@sweetalert2/theme-bootstrap-4/bootstrap-4.css">
-            <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-            
         </form>
     </div>
 </div>
 
 <script>
-// 1. FUNÇÃO DE INICIALIZAÇÃO (Roda ao abrir a tela)
+// ATENÇÃO: este script roda toda vez que a tela é aberta. Por isso usamos só
+// "function" no nível de cima (const/let repetidos dariam erro na 2ª abertura).
+
+function modoEdicaoUsuario() {
+    return Boolean(window.ehEdicaoUsuario && window.idUsuarioEdicao);
+}
+
+// 1. INICIALIZAÇÃO
 async function inicializarCadastroUsuario() {
-    const campoId = document.getElementById('u_id');
-    const campoNome = document.getElementById('u_nome');
+    document.getElementById('u_nome').placeholder = 'Inserir nome do usuário';
 
-    // Adiciona o texto esmaecido (Placeholder)
-    campoNome.placeholder = "Inserir nome do usuário";
+    if (!modoEdicaoUsuario()) {
+        // Novo cadastro: nada é gravado no banco até clicar em "Salvar".
+        document.getElementById('u_id').placeholder = 'Gerado ao salvar';
+        document.getElementById('u_perfil').value = 'RECEPCAO';
+        document.getElementById('avisoNovoUsuario').classList.remove('d-none');
+        return;
+    }
 
-    if (window.ehEdicaoUsuario && window.idUsuarioEdicao) {
-        console.log("Modo EDIÇÃO para ID:", window.idUsuarioEdicao);
-        try {
-            const res = await fetch(`/api/usuarios?id=${window.idUsuarioEdicao}`);
-            const json = await res.json();
-            
-            if (json.sucesso) {
-                const u = json.usuario;
-                campoId.value = u.id_profissional;
-                campoNome.value = u.nome;
-                document.getElementById('u_email').value = u.email;
-                document.getElementById('u_perfil').value = u.perfil;
-                document.getElementById('u_especialidade').value = u.especialidade || "";
-                document.getElementById('u_crm').value = u.crm || "";
-                document.getElementById('u_agenda').checked = (u.tem_agenda === 'SIM');
-            }
-        } catch (e) {
-            console.error("Erro ao carregar dados:", e);
+    try {
+        const res = await fetch('/api/usuarios?id=' + encodeURIComponent(window.idUsuarioEdicao));
+        const json = await res.json();
+
+        if (!res.ok || !json.sucesso || !json.usuario) {
+            throw new Error(json.erro || 'Usuário não encontrado');
         }
-    } else {
-        console.log("Modo NOVO cadastro...");
-        try {
-            const res = await fetch('/api/usuarios', { method: 'POST' });
-            const json = await res.json();
-            
-            if (json.sucesso) {
-                campoId.value = json.id_profissional;
-                
-                // DEIXA O CAMPO VAZIO NA TELA
-                campoNome.value = ""; 
-                
-                // Guarda o texto de reserva em uma variável oculta para o botão Cancelar funcionar
-                window.textoReservaSeguranca = "NOVO USUÁRIO - AGUARDANDO DADOS";
-            }
-        } catch (e) {
-            console.error("Erro ao gerar reserva:", e);
-        }
+
+        const u = json.usuario;
+        document.getElementById('u_id').value = u.id_profissional;
+        document.getElementById('u_nome').value = u.nome || '';
+        document.getElementById('u_email').value = u.email || '';
+        document.getElementById('u_perfil').value = u.perfil || 'OUTROS';
+        document.getElementById('u_especialidade').value = u.especialidade || '';
+        document.getElementById('u_crm').value = u.crm || '';
+        document.getElementById('u_agenda').checked = (u.tem_agenda === 'SIM');
+    } catch (e) {
+        console.error('Erro ao carregar dados:', e);
+        Swal.fire({
+            icon: 'error',
+            title: 'Ops!',
+            text: 'Não foi possível carregar os dados do usuário.',
+            confirmButtonColor: '#dc3545'
+        }).then(function () {
+            cancelarUsuario();
+        });
     }
 }
 
-// 2. FUNÇÃO SALVAR
+// 2. SALVAR (novo = POST, edição = PATCH)
 async function salvarUsuario() {
-    const id = document.getElementById('u_id').value;
+    const edicao = modoEdicaoUsuario();
     const dados = {
-        nome: document.getElementById('u_nome').value,
-        email: document.getElementById('u_email').value,
+        nome: document.getElementById('u_nome').value.trim(),
+        email: document.getElementById('u_email').value.trim(),
         perfil: document.getElementById('u_perfil').value,
-        especialidade: document.getElementById('u_especialidade').value,
-        crm: document.getElementById('u_crm').value,
+        especialidade: document.getElementById('u_especialidade').value.trim(),
+        crm: document.getElementById('u_crm').value.trim(),
         tem_agenda: document.getElementById('u_agenda').checked ? 'SIM' : 'NÃO'
     };
 
@@ -144,73 +144,72 @@ async function salvarUsuario() {
         return;
     }
 
-    // Exibe um alerta de "Salvando..."
+    const botao = document.getElementById('btnSalvarUsuario');
+    botao.disabled = true;
+
     Swal.fire({
         title: 'Gravando dados...',
         allowOutsideClick: false,
-        didOpen: () => {
-            Swal.showLoading();
-        }
+        didOpen: function () { Swal.showLoading(); }
     });
 
     try {
-        const res = await fetch(`/api/usuarios?id=${id}`, {
-            method: 'PATCH',
+        const url = edicao
+            ? '/api/usuarios?id=' + encodeURIComponent(window.idUsuarioEdicao)
+            : '/api/usuarios';
+
+        const res = await fetch(url, {
+            method: edicao ? 'PATCH' : 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(dados)
         });
 
-        if (res.ok) {
-            // Sucesso!
-            Swal.fire({
+        const json = await res.json().catch(function () { return {}; });
+
+        if (!res.ok || !json.sucesso) {
+            throw new Error(json.erro || 'Erro no servidor');
+        }
+
+        if (edicao) {
+            await Swal.fire({
                 icon: 'success',
                 title: 'Sucesso!',
                 text: 'Dados gravados com sucesso!',
                 timer: 2000,
                 showConfirmButton: false
-            }).then(() => {
-                carregarConteudo('usuarios.html');
             });
         } else {
-            throw new Error("Erro no servidor");
+            await Swal.fire({
+                icon: 'success',
+                title: 'Usuário criado!',
+                text: json.convite_enviado
+                    ? 'Enviamos um código para o e-mail do usuário definir a senha.'
+                    : 'Peça ao usuário para clicar em "Esqueci minha senha" na tela de login e definir a senha.',
+                confirmButtonColor: '#0dcaf0'
+            });
         }
+
+        window.ehEdicaoUsuario = false;
+        window.idUsuarioEdicao = null;
+        carregarConteudo('usuarios.html');
     } catch (e) {
+        botao.disabled = false;
         Swal.fire({
             icon: 'error',
             title: 'Ops!',
-            text: 'Ocorreu um erro ao salvar os dados no banco.',
+            text: e.message || 'Ocorreu um erro ao salvar os dados.',
             confirmButtonColor: '#dc3545'
         });
-        console.error("Erro no fetch:", e);
+        console.error('Erro no fetch:', e);
     }
 }
 
-
-    
-
-// 3. FUNÇÃO CANCELAR (Com limpeza de reserva)
-async function cancelarUsuario() {
-    const id = document.getElementById('u_id').value;
-    const nomeAtual = document.getElementById('u_nome').value;
-
-    //console.log(!window.ehEdicaoUsuario,"fora do if - ID:", id , "  nome " , nomeAtual);
-
-    // Se for um novo registro e o nome ainda for o de reserva, deleta a linha
-    if (!window.ehEdicaoUsuario && id ) {
-        console.log("Cancelando reserva vazia ID:", id);
-        try {
-            await fetch(`/api/usuarios?id=${id}`, { method: 'DELETE' });
-        } catch (e) {
-            console.error("Erro ao deletar reserva:", e);
-        }
-        
-    }
-    
-    
+// 3. CANCELAR (não há mais registro reserva para limpar)
+function cancelarUsuario() {
     window.ehEdicaoUsuario = false;
+    window.idUsuarioEdicao = null;
     carregarConteudo('usuarios.html');
 }
 
-// Disparar a inicialização assim que o script carregar
 inicializarCadastroUsuario();
 </script>
