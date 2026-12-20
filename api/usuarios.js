@@ -1,75 +1,74 @@
 // api/usuarios.js
+// Criação de usuário agora passa pelo Supabase Auth (identidade) + tabela usuarios (cadastro profissional).
 import {
   SUPABASE_URL,
-  sbHeaders,
-  validarSessao
+  ANON_KEY,
+  sb,
+  authAdmin,
+  validarSessao,
+  exigirModulo,
+  lerJson,
+  idValido,
+  gerarSenhaAleatoria
 } from './_seguranca.js';
 
-// Campos permitidos nas consultas de usuários.
 // Nunca retornar senha ou outros segredos.
 const CAMPOS_USUARIO =
-  'id_profissional,nome,email,perfil,especialidade,tem_agenda';
+  'id_profissional,nome,email,perfil,especialidade,crm,tem_agenda';
 
-// Consulta usuário identificado pela sessão.
-// A segurança desta identificação depende de validarSessao().
-async function obterUsuarioAutorizado(sessao) {
-  const id = sessao?.id_profissional;
+const PERFIS = ['ADMIN', 'MEDICO', 'RECEPCAO', 'OUTROS'];
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-  if (id === undefined || id === null || id === '') {
-    return null;
-  }
-
-  const r = await fetch(
-    `${SUPABASE_URL}/rest/v1/usuarios?select=id_profissional,email,perfil&id_profissional=eq.${encodeURIComponent(id)}&limit=1`,
-    { headers: sbHeaders }
-  );
-
-  if (!r.ok) {
-    throw new Error('Falha ao consultar usuário autenticado.');
-  }
-
-  const dados = await r.json();
-
-  return Array.isArray(dados) ? dados[0] || null : null;
+function responder(res, status, corpo) {
+  return res.status(status).json(corpo);
 }
 
-// Verifica permissão específica de módulo.
-async function temPermissaoModulo(idProfissional, moduloChave) {
-  if (!idProfissional) return false;
+// Lista branca de campos. Qualquer outro campo enviado pelo navegador
+// (auth_user_id, id_profissional, senha...) é simplesmente ignorado.
+function normalizarCampos(body, parcial) {
+  const dados = {};
+  const tem = campo => Object.prototype.hasOwnProperty.call(body, campo);
 
-  const r = await fetch(
-    `${SUPABASE_URL}/rest/v1/permissoes_usuarios?select=permitido&id_profissional=eq.${encodeURIComponent(idProfissional)}&modulo_chave=eq.${encodeURIComponent(moduloChave)}&limit=1`,
-    { headers: sbHeaders }
-  );
-
-  if (!r.ok) {
-    throw new Error('Falha ao consultar permissões.');
+  if (!parcial || tem('nome')) {
+    const nome = String(body.nome ?? '').trim();
+    if (nome.length < 3 || nome.length > 120) {
+      return { erro: 'Informe o nome completo.' };
+    }
+    dados.nome = nome;
   }
 
-  const rows = await r.json();
-
-  return (
-    Array.isArray(rows) &&
-    rows.length > 0 &&
-    rows[0].permitido === true
-  );
-}
-
-// Valida um identificador numérico positivo.
-function idValido(valor) {
-  const numero = Number(valor);
-
-  if (
-    !Number.isSafeInteger(numero) ||
-    numero <= 0
-  ) {
-    return null;
+  if (!parcial || tem('email')) {
+    const email = String(body.email ?? '').trim().toLowerCase();
+    if (!EMAIL_REGEX.test(email) || email.length > 160) {
+      return { erro: 'E-mail inválido.' };
+    }
+    dados.email = email;
   }
 
-  return numero;
+  if (!parcial || tem('perfil')) {
+    const perfil = String(body.perfil ?? '').trim().toUpperCase();
+    if (!PERFIS.includes(perfil)) {
+      return { erro: 'Perfil inválido.' };
+    }
+    dados.perfil = perfil;
+  }
+
+  if (tem('especialidade')) {
+    dados.especialidade = String(body.especialidade ?? '').trim().slice(0, 80);
+  }
+
+  if (tem('crm')) {
+    dados.crm = String(body.crm ?? '').trim().slice(0, 30);
+  }
+
+  if (tem('tem_agenda')) {
+    const valor = String(body.tem_agenda ?? '').trim().toUpperCase();
+    dados.tem_agenda = valor === 'SIM' ? 'SIM' : 'NÃO';
+  }
+
+  return { dados };
 }
 
-// Handler principal
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
 
@@ -77,112 +76,90 @@ export default async function handler(req, res) {
 
   try {
     sessao = await validarSessao(req);
-  } catch (error) {
-    return res.status(401).json({
+  } catch {
+    return responder(res, 401, {
       sucesso: false,
       erro: 'Sessão inválida ou ausente.'
     });
   }
 
+  const isAdmin =
+    String(sessao.perfil || '').trim().toUpperCase() === 'ADMIN';
+  const meuId = Number(sessao.id_profissional);
+  const { method } = req;
+  const query = req.query || {};
+
   try {
-    const usuarioAtual = await obterUsuarioAutorizado(sessao);
-
-    if (!usuarioAtual) {
-      return res.status(401).json({
-        sucesso: false,
-        erro: 'Usuário não encontrado.'
-      });
-    }
-
-    const perfilUpper = String(
-      usuarioAtual.perfil || ''
-    ).trim().toUpperCase();
-
-    const isAdmin = perfilUpper === 'ADMIN';
-
-    const { method, query = {} } = req;
-
     // =========================================
     // GET - CONSULTAR USUÁRIOS
     // =========================================
     if (method === 'GET') {
-      const podeLerUsuarios =
-        isAdmin ||
-        await temPermissaoModulo(
-          usuarioAtual.id_profissional,
-          'usuarios'
-        );
+      const podeLer = isAdmin || await exigirModulo(sessao, 'usuarios');
 
-      if (!podeLerUsuarios) {
-        return res.status(403).json({
+      if (!podeLer) {
+        return responder(res, 403, {
           sucesso: false,
           erro: 'Acesso negado ao módulo de usuários.'
         });
       }
 
-      const { id, nome, perfil } = query;
+      if (query.id !== undefined) {
+        const id = idValido(query.id);
 
-      // Consultar usuário específico
-      if (id !== undefined) {
-        const idUsuario = idValido(id);
-
-        if (!idUsuario) {
-          return res.status(400).json({
+        if (!id) {
+          return responder(res, 400, {
             sucesso: false,
             erro: 'ID de usuário inválido.'
           });
         }
 
-        const r = await fetch(
-          `${SUPABASE_URL}/rest/v1/usuarios?select=${CAMPOS_USUARIO}&id_profissional=eq.${idUsuario}&limit=1`,
-          { headers: sbHeaders }
+        const { ok, data } = await sb(
+          `usuarios?select=${CAMPOS_USUARIO}&id_profissional=eq.${id}&limit=1`
         );
 
-        if (!r.ok) {
-          return res.status(502).json({
+        if (!ok) {
+          return responder(res, 502, {
             sucesso: false,
             erro: 'Erro ao consultar usuário.'
           });
         }
 
-        const dados = await r.json();
-
-        return res.status(200).json({
+        return responder(res, 200, {
           sucesso: true,
-          usuario: Array.isArray(dados)
-            ? dados[0] || null
-            : null
+          usuario: Array.isArray(data) ? data[0] || null : null
         });
       }
 
-      // Listagem de usuários
-      let url =
-        `${SUPABASE_URL}/rest/v1/usuarios?select=${CAMPOS_USUARIO}&order=nome.asc`;
+      let path = `usuarios?select=${CAMPOS_USUARIO}&order=nome.asc`;
 
-      if (nome) {
-        url += `&nome=ilike.*${encodeURIComponent(String(nome))}*`;
+      if (query.nome) {
+        // remove curingas/separadores do PostgREST digitados pelo usuário
+        const termo = String(query.nome)
+          .replace(/[*,()%_\\]/g, ' ')
+          .trim()
+          .slice(0, 60);
+
+        if (termo) {
+          path += `&nome=ilike.*${encodeURIComponent(termo)}*`;
+        }
       }
 
-      if (perfil) {
-        url += `&perfil=eq.${encodeURIComponent(String(perfil))}`;
+      if (query.perfil) {
+        path += `&perfil=eq.${encodeURIComponent(String(query.perfil).toUpperCase())}`;
       }
 
-      const r = await fetch(url, {
-        headers: sbHeaders
-      });
+      const { ok, data } = await sb(path);
 
-      if (!r.ok) {
-        return res.status(502).json({
+      if (!ok) {
+        return responder(res, 502, {
           sucesso: false,
           erro: 'Erro ao carregar usuários.'
         });
       }
 
-      const dados = await r.json();
-
-      return res.status(200).json({
+      return responder(res, 200, {
         sucesso: true,
-        dados: Array.isArray(dados) ? dados : []
+        dados: Array.isArray(data) ? data : []
       });
     }
 
@@ -190,65 +167,123 @@ export default async function handler(req, res) {
     // ALTERAÇÕES: SOMENTE ADMIN
     // =========================================
     if (!isAdmin) {
-      return res.status(403).json({
+      return responder(res, 403, {
         sucesso: false,
         erro: 'Acesso negado. Apenas ADMIN pode alterar usuários.'
       });
     }
 
     // =========================================
-    // POST - CRIAR USUÁRIO
+    // POST - CRIAR USUÁRIO (Auth + cadastro)
     // =========================================
     if (method === 'POST') {
-      const rMax = await fetch(
-        `${SUPABASE_URL}/rest/v1/usuarios?select=id_profissional&order=id_profissional.desc&limit=1`,
-        { headers: sbHeaders }
-      );
+      const body = lerJson(req);
 
-      if (!rMax.ok) {
-        return res.status(502).json({
+      if (!body) {
+        return responder(res, 400, { sucesso: false, erro: 'Dados inválidos.' });
+      }
+
+      const { dados, erro } = normalizarCampos(body, false);
+
+      if (erro) {
+        return responder(res, 400, { sucesso: false, erro });
+      }
+
+      if (!dados.tem_agenda) dados.tem_agenda = 'NÃO';
+
+      // 1) Identidade no Supabase Auth (senha aleatória que ninguém conhece;
+      //    o usuário define a própria senha pelo "Esqueci minha senha").
+      const auth = await authAdmin('users', 'POST', {
+        email: dados.email,
+        password: gerarSenhaAleatoria(32),
+        email_confirm: true
+      });
+
+      if (!auth.ok) {
+        const jaExiste =
+          auth.status === 422 ||
+          /already|registered|exists/i.test(JSON.stringify(auth.data || ''));
+
+        return responder(res, jaExiste ? 409 : 502, {
           sucesso: false,
-          erro: 'Erro ao consultar último usuário.'
+          erro: jaExiste
+            ? 'Já existe um usuário com este e-mail.'
+            : 'Erro ao criar o acesso do usuário.'
         });
       }
 
-      const ultimo = await rMax.json();
+      const authId = auth.data?.id;
 
-      const novoId =
-        Array.isArray(ultimo) && ultimo.length > 0
-          ? parseInt(ultimo[0].id_profissional, 10) + 1
-          : 1;
+      if (!authId) {
+        return responder(res, 502, {
+          sucesso: false,
+          erro: 'Erro ao criar o acesso do usuário.'
+        });
+      }
 
-      const reserva = {
-        id_profissional: novoId,
-        nome: 'NOVO USUÁRIO - AGUARDANDO DADOS',
-        email: `temp_${novoId}@med.com`,
-        perfil: 'RECEPCAO',
-        tem_agenda: 'NÃO'
-      };
+      // 2) Cadastro profissional vinculado à identidade
+      let novoId = null;
 
-      const r = await fetch(
-        `${SUPABASE_URL}/rest/v1/usuarios`,
-        {
-          method: 'POST',
-          headers: {
-            ...sbHeaders,
-            'Prefer': 'return=representation'
-          },
-          body: JSON.stringify(reserva)
+      for (let tentativa = 0; tentativa < 3 && !novoId; tentativa++) {
+        const rMax = await sb(
+          'usuarios?select=id_profissional&order=id_profissional.desc&limit=1'
+        );
+
+        if (!rMax.ok) break;
+
+        const proximo =
+          (Array.isArray(rMax.data) && rMax.data.length
+            ? parseInt(rMax.data[0].id_profissional, 10)
+            : 0) + 1;
+
+        const ins = await sb(
+          'usuarios',
+          'POST',
+          { id_profissional: proximo, ...dados, auth_user_id: authId },
+          { Prefer: 'return=minimal' }
+        );
+
+        if (ins.ok) {
+          novoId = proximo;
+        } else if (ins.status !== 409) {
+          break;
         }
-      );
+      }
 
-      if (!r.ok) {
-        return res.status(502).json({
+      if (!novoId) {
+        // desfaz a identidade para não deixar usuário órfão no Auth
+        await authAdmin(`users/${authId}`, 'DELETE');
+
+        return responder(res, 502, {
           sucesso: false,
-          erro: 'Erro ao criar usuário.'
+          erro: 'Erro ao gravar o cadastro do usuário.'
         });
       }
 
-      return res.status(200).json({
+      // 3) Envia o código para o primeiro acesso (best effort)
+      let conviteEnviado = false;
+
+      if (ANON_KEY) {
+        try {
+          const r = await fetch(`${SUPABASE_URL}/auth/v1/recover`, {
+            method: 'POST',
+            headers: {
+              apikey: ANON_KEY,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ email: dados.email })
+          });
+
+          conviteEnviado = r.ok;
+        } catch (e) {
+          console.error('[api/usuarios] convite:', e.message);
+        }
+      }
+
+      return responder(res, 200, {
         sucesso: true,
-        id_profissional: novoId
+        id_profissional: novoId,
+        convite_enviado: conviteEnviado
       });
     }
 
@@ -259,46 +294,102 @@ export default async function handler(req, res) {
       const id = idValido(query.id);
 
       if (!id) {
-        return res.status(400).json({
+        return responder(res, 400, {
           sucesso: false,
           erro: 'ID de usuário inválido.'
         });
       }
 
-      const body =
-        typeof req.body === 'string'
-          ? JSON.parse(req.body)
-          : req.body;
+      const body = lerJson(req);
 
-      if (!body || typeof body !== 'object' || Array.isArray(body)) {
-        return res.status(400).json({
+      if (!body) {
+        return responder(res, 400, { sucesso: false, erro: 'Dados inválidos.' });
+      }
+
+      const { dados, erro } = normalizarCampos(body, true);
+
+      if (erro) {
+        return responder(res, 400, { sucesso: false, erro });
+      }
+
+      if (!Object.keys(dados).length) {
+        return responder(res, 400, {
           sucesso: false,
-          erro: 'Dados inválidos.'
+          erro: 'Nenhum campo para atualizar.'
         });
       }
 
-      const r = await fetch(
-        `${SUPABASE_URL}/rest/v1/usuarios?id_profissional=eq.${id}`,
-        {
-          method: 'PATCH',
-          headers: {
-            ...sbHeaders,
-            'Prefer': 'return=minimal'
-          },
-          body: JSON.stringify(body)
-        }
+      if (id === meuId && dados.perfil && dados.perfil !== 'ADMIN') {
+        return responder(res, 400, {
+          sucesso: false,
+          erro: 'Você não pode remover seu próprio perfil de administrador.'
+        });
+      }
+
+      const alvo = await sb(
+        `usuarios?select=id_profissional,email,auth_user_id&id_profissional=eq.${id}&limit=1`
       );
 
-      if (!r.ok) {
-        return res.status(502).json({
+      if (!alvo.ok) {
+        return responder(res, 502, {
+          sucesso: false,
+          erro: 'Erro ao consultar usuário.'
+        });
+      }
+
+      if (!Array.isArray(alvo.data) || !alvo.data.length) {
+        return responder(res, 404, {
+          sucesso: false,
+          erro: 'Usuário não encontrado.'
+        });
+      }
+
+      const atual = alvo.data[0];
+      const emailAntigo = String(atual.email || '').toLowerCase();
+      let emailAlteradoNoAuth = false;
+
+      // O e-mail é o login: precisa mudar também no Supabase Auth
+      if (dados.email && dados.email !== emailAntigo && atual.auth_user_id) {
+        const rAuth = await authAdmin(`users/${atual.auth_user_id}`, 'PUT', {
+          email: dados.email,
+          email_confirm: true
+        });
+
+        if (!rAuth.ok) {
+          return responder(res, rAuth.status === 422 ? 409 : 502, {
+            sucesso: false,
+            erro:
+              rAuth.status === 422
+                ? 'Já existe um usuário com este e-mail.'
+                : 'Erro ao atualizar o e-mail de acesso.'
+          });
+        }
+
+        emailAlteradoNoAuth = true;
+      }
+
+      const up = await sb(
+        `usuarios?id_profissional=eq.${id}`,
+        'PATCH',
+        dados,
+        { Prefer: 'return=minimal' }
+      );
+
+      if (!up.ok) {
+        if (emailAlteradoNoAuth && emailAntigo) {
+          await authAdmin(`users/${atual.auth_user_id}`, 'PUT', {
+            email: emailAntigo,
+            email_confirm: true
+          });
+        }
+
+        return responder(res, 502, {
           sucesso: false,
           erro: 'Erro ao atualizar usuário.'
         });
       }
 
-      return res.status(200).json({
-        sucesso: true
-      });
+      return responder(res, 200, { sucesso: true });
     }
 
     // =========================================
@@ -308,44 +399,82 @@ export default async function handler(req, res) {
       const id = idValido(query.id);
 
       if (!id) {
-        return res.status(400).json({
+        return responder(res, 400, {
           sucesso: false,
           erro: 'ID de usuário inválido.'
         });
       }
 
-      const r = await fetch(
-        `${SUPABASE_URL}/rest/v1/usuarios?id_profissional=eq.${id}`,
-        {
-          method: 'DELETE',
-          headers: sbHeaders
-        }
-      );
-
-      if (!r.ok) {
-        return res.status(502).json({
+      if (id === meuId) {
+        return responder(res, 400, {
           sucesso: false,
-          erro: 'Erro ao excluir usuário.'
+          erro: 'Você não pode excluir o próprio usuário.'
         });
       }
 
-      return res.status(200).json({
-        sucesso: true
-      });
+      const alvo = await sb(
+        `usuarios?select=id_profissional,auth_user_id&id_profissional=eq.${id}&limit=1`
+      );
+
+      if (!alvo.ok) {
+        return responder(res, 502, {
+          sucesso: false,
+          erro: 'Erro ao consultar usuário.'
+        });
+      }
+
+      if (!Array.isArray(alvo.data) || !alvo.data.length) {
+        return responder(res, 404, {
+          sucesso: false,
+          erro: 'Usuário não encontrado.'
+        });
+      }
+
+      const authId = alvo.data[0].auth_user_id;
+
+      // guarda as permissões para restaurar se a exclusão falhar
+      const backup = await sb(
+        `permissoes_usuarios?select=id_profissional,modulo_chave,permitido&id_profissional=eq.${id}`
+      );
+
+      await sb(`permissoes_usuarios?id_profissional=eq.${id}`, 'DELETE');
+
+      const del = await sb(`usuarios?id_profissional=eq.${id}`, 'DELETE');
+
+      if (!del.ok) {
+        if (backup.ok && Array.isArray(backup.data) && backup.data.length) {
+          await sb('permissoes_usuarios', 'POST', backup.data);
+        }
+
+        return responder(res, del.status === 409 ? 409 : 502, {
+          sucesso: false,
+          erro:
+            del.status === 409
+              ? 'Este usuário possui registros vinculados e não pode ser excluído.'
+              : 'Erro ao excluir usuário.'
+        });
+      }
+
+      if (authId) {
+        const rAuth = await authAdmin(`users/${authId}`, 'DELETE');
+
+        if (!rAuth.ok) {
+          console.error('[api/usuarios] auth delete falhou:', rAuth.status);
+        }
+      }
+
+      return responder(res, 200, { sucesso: true });
     }
 
-    return res.status(405).json({
+    return responder(res, 405, {
       sucesso: false,
       erro: 'Método não permitido.'
     });
 
   } catch (error) {
-    console.error(
-      '[api/usuarios] Erro interno:',
-      error.message
-    );
+    console.error('[api/usuarios] Erro interno:', error.message);
 
-    return res.status(500).json({
+    return responder(res, 500, {
       sucesso: false,
       erro: 'Erro interno ao processar usuários.'
     });
