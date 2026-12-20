@@ -110,7 +110,12 @@
   };
 
   const elData = document.getElementById('data_agenda');
+  const elHora = document.getElementById('hora_agenda');
+  const selMed = document.getElementById('id_profissional');
+  const selConv = document.getElementById('convenio');
+
   elData.value = hojeLocal();
+  elHora.value = '11:00';
 
   const alerta = (msg, tipo = 'success') => {
     const box = document.getElementById('alertaIns');
@@ -120,7 +125,6 @@
     setTimeout(() => box.classList.add('d-none'), 4000);
   };
 
-  // Navegação dentro do dashboard se existir função global; senão abre consultas.html
   document.getElementById('btnIrConsultas').addEventListener('click', () => {
     if (typeof window.carregarPagina === 'function') {
       window.carregarPagina('consultas.html');
@@ -136,11 +140,7 @@
     if (options.body && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json';
     }
-    const resp = await fetch(url, {
-      credentials: 'include',
-      ...options,
-      headers
-    });
+    const resp = await fetch(url, { credentials: 'include', ...options, headers });
     const json = await resp.json().catch(() => ({}));
     if (!resp.ok || json.sucesso === false) {
       throw new Error(json.erro || `Erro HTTP ${resp.status}`);
@@ -148,15 +148,34 @@
     return json;
   }
 
-  async function carregarCadastros() {
-    const selMed = document.getElementById('id_profissional');
-    const selConv = document.getElementById('convenio');
+  async function atualizarHoraPadrao() {
+    const data = elData.value;
+    const medico = selMed.value || '1';
+    if (!data) return;
 
+    try {
+      const res = await apiFetch(
+        `/api/atendimento?action=proxima_hora&data=${encodeURIComponent(data)}&medico=${encodeURIComponent(medico)}`
+      );
+      elHora.value = res.hora || '11:00';
+    } catch (_) {
+      elHora.value = '11:00';
+    }
+  }
+
+  async function carregarCadastros() {
     try {
       const resMed = await apiFetch('/api/usuarios?perfil=MEDICO');
       const medicos = resMed.dados || [];
       selMed.innerHTML = '<option value="">Selecione...</option>' +
         medicos.map(m => `<option value="${m.id_profissional}">${m.nome}</option>`).join('');
+
+      // Seleciona médico 1 por padrão se existir
+      if (medicos.some(m => String(m.id_profissional) === '1')) {
+        selMed.value = '1';
+      } else if (medicos.length > 0) {
+        selMed.value = String(medicos[0].id_profissional);
+      }
     } catch (e) {
       selMed.innerHTML = '<option value="">Erro ao carregar médicos</option>';
       alerta('Médicos: ' + e.message, 'warning');
@@ -171,9 +190,13 @@
       selConv.innerHTML = '<option value="">Erro ao carregar convênios</option>';
       alerta('Convênios: ' + e.message, 'warning');
     }
+
+    await atualizarHoraPadrao();
   }
 
-  // Busca paciente por nome ou pcod via /api/pacientes
+  elData.addEventListener('change', atualizarHoraPadrao);
+  selMed.addEventListener('change', atualizarHoraPadrao);
+
   let timerBusca;
   const inputBusca = document.getElementById('busca_paciente');
   const listaPac = document.getElementById('lista_pacientes');
@@ -184,7 +207,7 @@
 
     clearTimeout(timerBusca);
     const termo = inputBusca.value.trim();
-    if (!termo || (!/^\d+$/.test(termo) && termo.length < 2)) {
+    if (!termo || (!/^\d+$/.test(termo) && termo.length < 3)) {
       listaPac.innerHTML = '';
       return;
     }
@@ -213,14 +236,14 @@
             document.getElementById('paciente_nome').value = btn.dataset.nome;
             inputBusca.value = `${btn.dataset.nome} (#${btn.dataset.id})`;
             if (btn.dataset.tel) document.getElementById('telefone_whatsapp').value = btn.dataset.tel;
-            if (btn.dataset.conv) document.getElementById('convenio').value = btn.dataset.conv;
+            if (btn.dataset.conv) selConv.value = btn.dataset.conv;
             listaPac.innerHTML = '';
           });
         });
       } catch (_) {
         listaPac.innerHTML = '';
       }
-    }, 250);
+    }, 400);
   });
 
   document.addEventListener('click', (e) => {
@@ -230,11 +253,13 @@
   });
 
   document.getElementById('btnLimpar').addEventListener('click', () => {
-    setTimeout(() => {
+    setTimeout(async () => {
       elData.value = hojeLocal();
       document.getElementById('paciente_id').value = '';
       document.getElementById('paciente_nome').value = '';
       listaPac.innerHTML = '';
+      if (selMed.querySelector('option[value="1"]')) selMed.value = '1';
+      await atualizarHoraPadrao();
     }, 0);
   });
 
@@ -247,16 +272,17 @@
     const nomeDigitado = document.getElementById('paciente_nome').value || inputBusca.value.replace(/\s*\(#\d+\)$/, '').trim();
 
     try {
-      await apiFetch('/api/atendimento', {
+      await apiFetch('/api/atendimento?action=consultas_criar', {
         method: 'POST',
         body: JSON.stringify({
+          action: 'consultas_criar',
           data_agenda: elData.value,
-          hora_agenda: document.getElementById('hora_agenda').value,
-          id_profissional: Number(document.getElementById('id_profissional').value),
+          hora_agenda: elHora.value,
+          id_profissional: Number(selMed.value),
           paciente_id: pacIdVal ? Number(pacIdVal) : null,
           paciente_nome: nomeDigitado,
           telefone_whatsapp: document.getElementById('telefone_whatsapp').value.trim() || null,
-          convenio: document.getElementById('convenio').value,
+          convenio: selConv.value,
           tipo: document.getElementById('tipo').value,
           modalidade: document.getElementById('modalidade').value,
           status: document.getElementById('status').value,
@@ -268,10 +294,13 @@
 
       alerta('Consulta salva com sucesso!');
       const dataMantida = elData.value;
+      const medicoMantido = selMed.value;
       document.getElementById('formConsulta').reset();
       elData.value = dataMantida;
+      selMed.value = medicoMantido;
       document.getElementById('paciente_id').value = '';
       document.getElementById('paciente_nome').value = '';
+      await atualizarHoraPadrao();
     } catch (err) {
       alerta('Erro ao salvar: ' + err.message, 'danger');
     } finally {
