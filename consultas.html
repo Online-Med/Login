@@ -1,9 +1,50 @@
 <style>
   @media print {
-    body * { visibility: hidden; }
-    #areaImpressao, #areaImpressao * { visibility: visible; }
-    #areaImpressao { position: static; width: 100%; }
-    .no-print { display: none !important; }
+    @page {
+      size: portrait;
+      margin: 10mm;
+    }
+    body * {
+      visibility: hidden;
+    }
+    #areaImpressao,
+    #areaImpressao * {
+      visibility: visible;
+    }
+    #areaImpressao {
+      position: absolute !important;
+      left: 0 !important;
+      top: 0 !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+    #areaImpressao .card {
+      border: none !important;
+      box-shadow: none !important;
+    }
+    #areaImpressao .table-responsive {
+      overflow: visible !important;
+    }
+    #areaImpressao table {
+      width: 100% !important;
+      table-layout: fixed !important;
+      font-size: 9pt !important;
+    }
+    #areaImpressao th,
+    #areaImpressao td {
+      padding: 4px 5px !important;
+      word-wrap: break-word !important;
+      overflow-wrap: break-word !important;
+    }
+    #areaImpressao .text-truncate {
+      white-space: normal !important;
+      max-width: none !important;
+    }
+    .no-print {
+      display: none !important;
+    }
   }
 </style>
 
@@ -58,24 +99,27 @@
   </div>
 
   <div class="card shadow-sm border-0">
-    <div class="card-header bg-white d-none d-print-block border-bottom">
-      <h5 class="mb-1">Histórico de Consultas</h5>
-      <div class="small text-muted" id="resumoImpressao"></div>
+    <div class="card-header bg-white d-none d-print-block border-bottom pb-2 mb-1">
+      <div class="d-flex justify-content-between align-items-baseline">
+        <span class="fw-bold fs-5">Online-Med</span>
+        <span class="fw-semibold fs-6">Controle de consultas</span>
+      </div>
+      <div class="small text-muted mt-1" id="resumoImpressao"></div>
     </div>
     <div class="card-body p-0">
       <div class="table-responsive">
         <table class="table table-hover table-striped mb-0 align-middle">
           <thead class="table-light">
             <tr>
-              <th>Data</th>
-              <th>Hora</th>
-              <th>Paciente</th>
-              <th>Médico</th>
-              <th>Convênio</th>
-              <th>Tipo</th>
-              <th>Status</th>
-              <th>Obs.</th>
-              <th class="text-end no-print">Ações</th>
+              <th style="width: 11%;">Data</th>
+              <th style="width: 7%;">Hora</th>
+              <th style="width: 24%;">Paciente</th>
+              <th style="width: 17%;">Médico</th>
+              <th style="width: 13%;">Convênio</th>
+              <th style="width: 9%;">Tipo</th>
+              <th style="width: 11%;">Status</th>
+              <th style="width: 8%;">Obs.</th>
+              <th class="text-end no-print" style="width: 7%;">Ações</th>
             </tr>
           </thead>
           <tbody id="tbodyConsultas">
@@ -205,8 +249,13 @@
 
   document.getElementById('btnImprimir').addEventListener('click', () => {
     const pac = document.getElementById('f_paciente').value.trim();
+    const inicio = document.getElementById('f_inicio').value;
+    const fim = document.getElementById('f_fim').value;
+    const partes = [];
+    if (pac) partes.push(`Paciente: ${pac}`);
+    if (inicio || fim) partes.push(`Período: ${inicio ? fmtData(inicio) : '...'} a ${fim ? fmtData(fim) : '...'}`);
     document.getElementById('resumoImpressao').textContent =
-      pac ? `Filtro paciente: ${pac}` : 'Relatório de consultas';
+      partes.length ? partes.join(' | ') : 'Todos os registros exibidos';
     window.print();
   });
 
@@ -379,7 +428,6 @@
     }
   });
 
-  // Data de hoje inicial nos filtros
   const hoje = hojeLocal();
   document.getElementById('f_inicio').value = hoje;
   document.getElementById('f_fim').value = hoje;
