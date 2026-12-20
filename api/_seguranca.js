@@ -329,16 +329,24 @@ export async function authAdmin(path, method = 'GET', body = null) {
 // Autorizacao por modulo: ADMIN sempre pode; os demais dependem de permissoes_usuarios.
 // Use em TODA rota de dados (pacientes, agenda, prontuario...):
 //   if (!(await exigirModulo(sessao, 'pacientes'))) return res.status(403)...
-export async function exigirModulo(sessao, modulo) {
+// Aceita um módulo ('pacientes') ou uma lista (['agenda','atendimento']):
+// basta ter permissão em UM deles.
+export async function exigirModulo(sessao, modulos) {
   if (String(sessao?.perfil || '').trim().toUpperCase() === 'ADMIN') {
     return true;
   }
 
   if (!sessao?.id_profissional) return false;
 
+  const lista = (Array.isArray(modulos) ? modulos : [modulos])
+    .map(m => String(m).toLowerCase())
+    .filter(m => /^[a-z0-9_]{1,60}$/.test(m));
+
+  if (!lista.length) return false;
+
   const { ok, data } = await sb(
-    `permissoes_usuarios?select=permitido&id_profissional=eq.${encodeURIComponent(sessao.id_profissional)}&modulo_chave=eq.${encodeURIComponent(String(modulo).toLowerCase())}&limit=1`
+    `permissoes_usuarios?select=permitido&id_profissional=eq.${encodeURIComponent(sessao.id_profissional)}&modulo_chave=in.(${lista.join(',')})&permitido=eq.true&limit=1`
   );
 
-  return ok && Array.isArray(data) && data[0]?.permitido === true;
+  return ok && Array.isArray(data) && data.length > 0;
 }
