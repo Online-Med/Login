@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<html lang="pt-br">
+<html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>Online-Med | Dashboard</title>
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -10,7 +11,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
   <style>
-    body { background-color: #f4f7f6; margin: 0; padding: 0; display: flex; height: 100vh; overflow: hidden; }
+    body { visibility: hidden; background-color: #f4f7f6; margin: 0; padding: 0; display: flex; height: 100vh; overflow: hidden; }
     :root { --sidebar-width: 260px; --sidebar-collapsed: 70px; }
     .sidebar { width: var(--sidebar-width); background: #2c3e50; color: white; display: flex; flex-direction: column; transition: all 0.3s ease; position: relative; z-index: 1000; flex-shrink: 0; }
     .sidebar.minimizada { width: var(--sidebar-collapsed); }
@@ -64,38 +65,75 @@
   </div>
 
 <script>
-  window.onload = function() {
-    verificarSessao();
-    _instalarInterceptorFetch(); // injeta x-user-email em todas as chamadas /api/
-    carregarMenu();
-  };
+  // Identidade exibida no menu sempre vem da API, nunca do localStorage.
+  let usuarioAutenticado = null;
+  let ultimaVerificacao = 0;
+  let redirecionando = false;
 
-  function _instalarInterceptorFetch() {
-    const _fetchOriginal = window.fetch;
-    window.fetch = function(url, options = {}) {
-      const urlStr = typeof url === 'string' ? url : (url.url || '');
-      if (urlStr.startsWith('/api/')) {
-        const email = localStorage.getItem('onlineMed_email') || '';
-        options.headers = Object.assign({}, options.headers || {}, {
-          'x-user-email': email
-        });
-      }
-      return _fetchOriginal.call(this, url, options);
-    };
+  function limparDadosSessao() {
+    ['onlineMed_usuario', 'onlineMed_email', 'onlineMed_perfil', 'onlineMed_permissoes']
+      .forEach(chave => localStorage.removeItem(chave));
   }
 
-  function verificarSessao() {
-    const usuario = localStorage.getItem('onlineMed_usuario');
-    if (!usuario) {
-      window.location.href = 'index.html';
-      return;
+  function voltarAoLogin() {
+    if (redirecionando) return;
+    redirecionando = true;
+    limparDadosSessao();
+    window.location.replace('/index.html');
+  }
+
+  async function verificarSessao() {
+    try {
+      const resposta = await fetch('/api/login', {
+        method: 'GET', credentials: 'same-origin', cache: 'no-store'
+      });
+      if (resposta.status === 401 || resposta.status === 403) {
+        voltarAoLogin();
+        return false;
+      }
+      if (!resposta.ok) throw new Error('Falha ao consultar sessao');
+      const dados = await resposta.json();
+      if (!dados.sucesso || !dados.usuario || !dados.perfil) {
+        voltarAoLogin();
+        return false;
+      }
+      usuarioAutenticado = {
+        nome: String(dados.usuario),
+        perfil: String(dados.perfil).trim().toUpperCase(),
+        email: String(dados.email || '')
+      };
+      ultimaVerificacao = Date.now();
+      localStorage.setItem('onlineMed_usuario', usuarioAutenticado.nome);
+      localStorage.setItem('onlineMed_email', usuarioAutenticado.email);
+      localStorage.setItem('onlineMed_perfil', usuarioAutenticado.perfil);
+      const display = document.getElementById('user-display');
+      display.replaceChildren();
+      const icone = document.createElement('i');
+      icone.className = 'bi bi-person-circle me-2';
+      display.append(icone, document.createTextNode(' ' + usuarioAutenticado.nome));
+      document.body.style.visibility = 'visible';
+      return true;
+    } catch (erro) {
+      console.error('Nao foi possivel validar a sessao:', erro);
+      voltarAoLogin();
+      return false;
     }
-    document.getElementById('user-display').innerHTML = '<i class="bi bi-person-circle me-2"></i> ' + usuario;
   }
 
   function obterPerfilAtual() {
-    return (localStorage.getItem('onlineMed_perfil') || '').toUpperCase();
+    return usuarioAutenticado?.perfil || '';
   }
+
+  window.addEventListener('load', async function () {
+    if (await verificarSessao()) await carregarMenu();
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && usuarioAutenticado &&
+        Date.now() - ultimaVerificacao > 60000) {
+      verificarSessao();
+    }
+  });
 
   // Gera uma chave normalizada a partir da página ou descrição do item
   function obterChaveModulo(item) {
@@ -139,6 +177,12 @@ function itemPermitido(item, permissoesMap) {
   async function carregarMenu() {
     try {
       const resp = await fetch('/api/menu');
+      if (resp.status === 401 || resp.status === 403) {
+        if (resp.status === 401) voltarAoLogin();
+        else document.getElementById('menu-items').textContent = 'Acesso ao menu negado.';
+        return;
+      }
+      if (!resp.ok) throw new Error('Falha ao carregar menu');
       const dados = await resp.json();
       renderizarMenu(dados);
     } catch (err) {
@@ -235,6 +279,8 @@ function itemPermitido(item, permissoesMap) {
 
   async function carregarConteudo(pagina) {
     if (!pagina) return;
+    if (!usuarioAutenticado) { voltarAoLogin(); return; }
+    if (Date.now() - ultimaVerificacao > 60000 && !(await verificarSessao())) return;
 
     // Bloqueio extra na navegação caso não seja ADMIN tentando abrir config_acessos.html
     if (pagina.toLowerCase() === 'config_acessos.html' && obterPerfilAtual() !== 'ADMIN') {
@@ -272,7 +318,7 @@ function itemPermitido(item, permissoesMap) {
       document.getElementById('titulo-topo').innerText = titulos[pagina] || 'CONSULTÓRIO';
 
     } catch (err) {
-      principal.innerHTML = `<div class="alert alert-danger m-4">Erro ao carregar: ${err.message}</div>`;
+      principal.innerHTML = '<div class="alert alert-danger m-4">Não foi possível carregar a página.</div>';
     }
   }
 
@@ -315,9 +361,13 @@ function itemPermitido(item, permissoesMap) {
     }, 300);
   };
 
-  function fazerLogout() {
-    localStorage.clear();
-    window.location.href = 'index.html';
+  async function fazerLogout() {
+    try {
+      await fetch('/api/login', { method: 'DELETE', credentials: 'same-origin', cache: 'no-store' });
+    } catch (erro) {
+      console.error('Falha ao comunicar logout:', erro);
+    }
+    voltarAoLogin();
   }
 </script>
 </body>
