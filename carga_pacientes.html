@@ -1,0 +1,561 @@
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <nav aria-label="breadcrumb">
+    <ol class="breadcrumb mb-0">
+      <li class="breadcrumb-item"><i class="bi bi-house-door-fill me-1"></i> INÍCIO</li>
+      <li class="breadcrumb-item">Ferramentas</li>
+      <li class="breadcrumb-item active fw-bold text-primary">IMPORTAR CADASTRO DE PACIENTES</li>
+    </ol>
+  </nav>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card shadow-sm border-0">
+      <div class="card-header bg-white py-3">
+        <h5 class="mb-0"><i class="bi bi-person-lines-fill text-success me-2"></i>Carregar CSV de pacientes</h5>
+      </div>
+      <div class="card-body">
+        <div class="alert alert-info small mb-3">
+          <i class="bi bi-info-circle"></i>
+          Colunas aceitas: <strong>PCod, Nome, Telefone, Estado, CEP, DATA NASC., Endereço, Bairro, Cellular</strong>.
+          O paciente é localizado pelo <strong>PCod</strong>.
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-bold">Arquivo CSV</label>
+          <input type="file" class="form-control" id="cpArquivo" accept=".csv,.txt">
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-bold small">Codificação do arquivo</label>
+          <select class="form-select form-select-sm" id="cpCodificacao">
+            <option value="auto" selected>Automática (recomendado)</option>
+            <option value="utf-8">UTF-8</option>
+            <option value="windows-1252">Windows (Excel no PC)</option>
+            <option value="macintosh">Mac (Excel no Mac)</option>
+          </select>
+        </div>
+
+        <div class="form-check mb-1">
+          <input class="form-check-input" type="checkbox" id="cpCriar" checked>
+          <label class="form-check-label small" for="cpCriar">Criar os pacientes que ainda não existem</label>
+        </div>
+        <div class="form-check mb-3">
+          <input class="form-check-input" type="checkbox" id="cpSobrescrever">
+          <label class="form-check-label small" for="cpSobrescrever">
+            Sobrescrever dados já preenchidos <span class="text-muted">(desmarcado: só completa o que está vazio)</span>
+          </label>
+        </div>
+
+        <div id="cpPreviewBox" class="d-none">
+          <label class="form-label fw-bold">Pré-visualização (como será gravado)</label>
+          <div class="table-responsive" style="max-height: 300px; overflow-y: auto;">
+            <table class="table table-sm table-hover small">
+              <thead class="table-light sticky-top">
+                <tr><th>PCOD</th><th>Nome</th><th>Nasc.</th><th>Celular</th><th>CEP</th><th>Endereço</th></tr>
+              </thead>
+              <tbody id="cpPreviewCorpo"></tbody>
+            </table>
+          </div>
+          <div id="cpAvisos" class="small mt-2"></div>
+        </div>
+
+        <div class="mt-3 d-flex gap-2 flex-wrap">
+          <button class="btn btn-outline-secondary" id="cpBtnLimpar" disabled>
+            <i class="bi bi-trash"></i> Limpar
+          </button>
+          <button class="btn btn-outline-primary" id="cpBtnSimular" disabled>
+            <i class="bi bi-search"></i> Simular (não grava)
+          </button>
+          <button class="btn btn-success" id="cpBtnImportar" disabled>
+            <i class="bi bi-cloud-upload"></i> Importar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card shadow-sm border-0">
+      <div class="card-header bg-white py-3">
+        <h5 class="mb-0"><i class="bi bi-clipboard-check text-primary me-2"></i>Resultado</h5>
+      </div>
+      <div class="card-body">
+        <div id="cpResultado" class="d-none">
+          <div class="alert" id="cpResultadoAlerta"></div>
+
+          <div class="row g-3 text-center mb-3">
+            <div class="col-6 col-md-3"><div class="border rounded p-2">
+              <div class="fs-5 fw-bold text-primary" id="cpNumAtualizados">0</div>
+              <div class="small text-muted">Atualizados</div></div></div>
+            <div class="col-6 col-md-3"><div class="border rounded p-2">
+              <div class="fs-5 fw-bold text-success" id="cpNumCriados">0</div>
+              <div class="small text-muted">Criados</div></div></div>
+            <div class="col-6 col-md-3"><div class="border rounded p-2">
+              <div class="fs-5 fw-bold text-secondary" id="cpNumSemAlt">0</div>
+              <div class="small text-muted">Sem alteração</div></div></div>
+            <div class="col-6 col-md-3"><div class="border rounded p-2">
+              <div class="fs-5 fw-bold text-danger" id="cpNumErros">0</div>
+              <div class="small text-muted">Erros</div></div></div>
+          </div>
+
+          <label class="fw-bold small">Detalhes:</label>
+          <div id="cpDetalhes" class="border rounded p-2" style="max-height: 260px; overflow-y: auto; font-size: 0.85rem;"></div>
+        </div>
+
+        <div id="cpVazio" class="text-center text-muted py-5">
+          <i class="bi bi-inbox" style="font-size: 3rem; opacity: 0.2;"></i>
+          <p class="mt-3">Selecione o arquivo, use "Simular" para conferir e depois "Importar".</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var TAMANHO_BLOCO = 50;
+  var registros = [];   // já tratados, prontos para enviar
+  var ocupado = false;
+
+  function el(id) { return document.getElementById(id); }
+
+  function aviso(titulo, texto, icone) {
+    if (typeof Swal !== 'undefined') {
+      return Swal.fire({ icon: icone || 'info', title: titulo, text: texto });
+    }
+    alert(titulo + (texto ? '\n' + texto : ''));
+    return Promise.resolve();
+  }
+
+  // ───────────── leitura / codificação ─────────────
+  var VALIDOS_PT = 'ÀÁÂÃÇÈÉÊÍÓÔÕÚÜàáâãçèéêíóôõúüºª°';
+
+  function pontuar(texto) {
+    var pontos = 0;
+    for (var i = 0; i < texto.length; i++) {
+      var c = texto.charAt(i);
+      if (c.charCodeAt(0) < 128) continue;
+      pontos += VALIDOS_PT.indexOf(c) >= 0 ? 1 : -5;
+    }
+    return pontos;
+  }
+
+  function decodificar(buffer, escolha) {
+    function tentar(enc, fatal) {
+      try { return new TextDecoder(enc, { fatal: !!fatal }).decode(buffer); }
+      catch (e) { return null; }
+    }
+
+    if (escolha && escolha !== 'auto') return tentar(escolha, false);
+
+    var utf8 = tentar('utf-8', true);
+    if (utf8 !== null) return utf8;
+
+    var win = tentar('windows-1252', false);
+    var mac = tentar('macintosh', false);
+    if (win === null) return mac;
+    if (mac === null) return win;
+    return pontuar(mac) > pontuar(win) ? mac : win;
+  }
+
+  // ───────────── CSV ─────────────
+  function lerCSV(texto) {
+    texto = String(texto).replace(/^\uFEFF/, '');
+
+    var primeira = texto.split(/\r\n|\r|\n/)[0] || '';
+    var cands = [';', ',', '\t'];
+    var sep = cands.reduce(function (a, b) {
+      return primeira.split(b).length > primeira.split(a).length ? b : a;
+    }, ';');
+
+    var linhas = [], linha = [], campo = '', aspas = false;
+
+    for (var i = 0; i < texto.length; i++) {
+      var c = texto.charAt(i);
+
+      if (aspas) {
+        if (c === '"') {
+          if (texto.charAt(i + 1) === '"') { campo += '"'; i++; }
+          else aspas = false;
+        } else campo += c;
+      } else if (c === '"') {
+        aspas = true;
+      } else if (c === sep) {
+        linha.push(campo); campo = '';
+      } else if (c === '\n' || c === '\r') {
+        if (c === '\r' && texto.charAt(i + 1) === '\n') i++;
+        linha.push(campo); campo = '';
+        linhas.push(linha); linha = [];
+      } else campo += c;
+    }
+    if (campo !== '' || linha.length) { linha.push(campo); linhas.push(linha); }
+
+    return linhas.filter(function (l) { return l.some(function (v) { return String(v).trim() !== ''; }); });
+  }
+
+  function chaveCabecalho(txt) {
+    return String(txt).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+
+  var APELIDOS = {
+    pcod: 'pcod', codigo: 'pcod',
+    nome: 'nome',
+    telefone: 'telefone', fone: 'telefone',
+    celular: 'celular', cellular: 'celular',
+    estado: 'uf', uf: 'uf',
+    cep: 'cep',
+    datanasc: 'nasc', datanascimento: 'nasc', nascimento: 'nasc', dtnasc: 'nasc',
+    endereco: 'endereco', logradouro: 'endereco',
+    bairro: 'bairro'
+  };
+
+  // ───────────── limpeza dos campos ─────────────
+  function limparNome(nome, pcod, avisos) {
+    var original = String(nome || '').replace(/\s+/g, ' ').trim();
+    // remove o número (PCod) e a marca "M" que vêm coladas no fim do nome
+    var limpo = original.replace(/[\s,\-–]*\d{4,}\s*M?\s*$/i, '').replace(/[\s,\-–]+$/, '').trim();
+    var m = original.match(/(\d{4,})\s*M?\s*$/i);
+    if (m && String(m[1]) !== String(pcod)) {
+      avisos.push('PCod ' + pcod + ': o número no fim do nome era ' + m[1] + ' (usei o PCod da coluna).');
+    }
+    return limpo || original;
+  }
+
+  function dataParaISO(txt, pcod, avisos) {
+    var t = String(txt || '').trim();
+    if (!t) return '';
+    var m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (m) {
+      var d = +m[1], mes = +m[2], a = +m[3];
+      var dt = new Date(a, mes - 1, d);
+      if (dt.getFullYear() === a && dt.getMonth() === mes - 1 && dt.getDate() === d && dt <= new Date()) {
+        return a + '-' + String(mes).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+      }
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+    avisos.push('PCod ' + pcod + ': data de nascimento inválida ("' + t + '") — ficou em branco.');
+    return '';
+  }
+
+  function formatarCEP(txt) {
+    var t = String(txt || '').trim();
+    var d = t.replace(/\D/g, '');
+    return d.length === 8 ? d.slice(0, 5) + '-' + d.slice(5) : t;
+  }
+
+  // "RUA X, 123 APT 4" -> endereço / número / complemento
+  function separarEndereco(txt, pcod, avisos) {
+    var t = String(txt || '').replace(/\s+/g, ' ').trim();
+    if (!t) return { endereco: '', numero: '', complemento: '' };
+
+    if (t.indexOf(String(pcod)) >= 0) {
+      avisos.push('PCod ' + pcod + ': endereço parece ser o nome do paciente — ignorado.');
+      return { endereco: '', numero: '', complemento: '' };
+    }
+
+    var m = t.match(/^(.+?)\s*,\s*(\d{1,6})\b\s*[,\-]?\s*(.*)$/);
+    if (m) return { endereco: m[1].trim(), numero: m[2], complemento: m[3].trim() };
+    return { endereco: t, numero: '', complemento: '' };
+  }
+
+  function montarRegistros(linhas) {
+    var avisos = [];
+    if (linhas.length < 2) throw new Error('O arquivo está vazio ou só tem o cabeçalho.');
+
+    var mapa = {};
+    linhas[0].forEach(function (c, i) {
+      var k = APELIDOS[chaveCabecalho(c)];
+      if (k && mapa[k] === undefined) mapa[k] = i;
+    });
+
+    if (mapa.pcod === undefined) throw new Error('Não encontrei a coluna PCod no cabeçalho.');
+    if (mapa.nome === undefined) throw new Error('Não encontrei a coluna Nome no cabeçalho.');
+
+    function val(l, k) { return mapa[k] === undefined ? '' : String(l[mapa[k]] || '').trim(); }
+
+    var vistos = {}, saida = [];
+
+    for (var i = 1; i < linhas.length; i++) {
+      var l = linhas[i];
+      var pcod = val(l, 'pcod');
+
+      if (!/^\d{1,15}$/.test(pcod) || +pcod <= 0) {
+        avisos.push('Linha ' + (i + 1) + ': PCod inválido ("' + pcod + '") — linha ignorada.');
+        continue;
+      }
+      if (vistos[pcod]) {
+        avisos.push('PCod ' + pcod + ' repetido (linha ' + (i + 1) + ') — mantive a primeira.');
+        continue;
+      }
+      vistos[pcod] = true;
+
+      var end = separarEndereco(val(l, 'endereco'), pcod, avisos);
+      var uf = val(l, 'uf').toUpperCase();
+
+      saida.push({
+        pcod: +pcod,
+        Nome: limparNome(val(l, 'nome'), pcod, avisos),
+        Telefone: val(l, 'telefone'),
+        Celular: val(l, 'celular'),
+        UF: /^[A-Z]{2}$/.test(uf) ? uf : '',
+        CEP: formatarCEP(val(l, 'cep')),
+        Data_Nascimento: dataParaISO(val(l, 'nasc'), pcod, avisos),
+        Endereco: end.endereco,
+        Numero: end.numero,
+        Complemento: end.complemento,
+        Bairro: val(l, 'bairro')
+      });
+    }
+
+    return { registros: saida, avisos: avisos };
+  }
+
+  // ───────────── tela ─────────────
+  function dataBR(iso) {
+    var p = String(iso || '').split('-');
+    return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : '';
+  }
+
+  function celula(tr, texto) {
+    var td = document.createElement('td');
+    td.textContent = texto;
+    tr.appendChild(td);
+  }
+
+  function mostrarPreview(avisos) {
+    var corpo = el('cpPreviewCorpo');
+    corpo.innerHTML = '';
+
+    registros.slice(0, 10).forEach(function (r) {
+      var tr = document.createElement('tr');
+      celula(tr, r.pcod);
+      celula(tr, r.Nome);
+      celula(tr, dataBR(r.Data_Nascimento));
+      celula(tr, r.Celular);
+      celula(tr, r.CEP);
+      celula(tr, [r.Endereco, r.Numero, r.Complemento].filter(Boolean).join(' | '));
+      corpo.appendChild(tr);
+    });
+
+    if (registros.length > 10) {
+      var tr = document.createElement('tr');
+      var td = document.createElement('td');
+      td.colSpan = 6;
+      td.className = 'text-center text-muted';
+      td.textContent = '... e mais ' + (registros.length - 10) + ' registros';
+      tr.appendChild(td);
+      corpo.appendChild(tr);
+    }
+
+    var box = el('cpAvisos');
+    box.innerHTML = '';
+
+    if (avisos.length) {
+      var t = document.createElement('div');
+      t.className = 'fw-bold text-warning';
+      t.textContent = avisos.length + ' aviso(s) na leitura do arquivo:';
+      box.appendChild(t);
+
+      var ul = document.createElement('ul');
+      ul.className = 'mb-0';
+      ul.style.maxHeight = '140px';
+      ul.style.overflowY = 'auto';
+      avisos.slice(0, 200).forEach(function (a) {
+        var li = document.createElement('li');
+        li.textContent = a;
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    }
+
+    el('cpPreviewBox').classList.remove('d-none');
+  }
+
+  function carregarArquivo() {
+    var arquivo = el('cpArquivo').files[0];
+    if (!arquivo) return;
+
+    if (arquivo.size > 5 * 1024 * 1024) {
+      aviso('Arquivo muito grande', 'Máximo de 5 MB.', 'warning');
+      return;
+    }
+
+    var leitor = new FileReader();
+
+    leitor.onload = function (e) {
+      try {
+        var texto = decodificar(e.target.result, el('cpCodificacao').value);
+        if (texto === null) throw new Error('Não foi possível ler o arquivo com essa codificação.');
+
+        var resultado = montarRegistros(lerCSV(texto));
+        registros = resultado.registros;
+
+        if (!registros.length) throw new Error('Nenhum paciente válido encontrado no arquivo.');
+
+        mostrarPreview(resultado.avisos);
+        el('cpBtnLimpar').disabled = false;
+        el('cpBtnSimular').disabled = false;
+        el('cpBtnImportar').disabled = false;
+      } catch (erro) {
+        registros = [];
+        el('cpPreviewBox').classList.add('d-none');
+        el('cpBtnSimular').disabled = true;
+        el('cpBtnImportar').disabled = true;
+        aviso('Erro ao processar arquivo', erro.message, 'error');
+      }
+    };
+
+    leitor.readAsArrayBuffer(arquivo);
+  }
+
+  async function enviar(simular) {
+    if (ocupado || !registros.length) return;
+    ocupado = true;
+
+    var total = { atualizados: 0, criados: 0, semAlteracao: 0, erros: 0 };
+    var detalhes = [];
+
+    var opcoes = {
+      simular: simular,
+      criarNovos: el('cpCriar').checked,
+      sobrescrever: el('cpSobrescrever').checked
+    };
+
+    if (typeof Swal !== 'undefined') {
+      Swal.fire({
+        title: simular ? 'Simulando...' : 'Importando...',
+        html: 'Processado: <b id="cpProgresso">0</b> de ' + registros.length,
+        allowOutsideClick: false,
+        didOpen: function () { Swal.showLoading(); }
+      });
+    }
+
+    try {
+      for (var i = 0; i < registros.length; i += TAMANHO_BLOCO) {
+        var bloco = registros.slice(i, i + TAMANHO_BLOCO);
+        var prog = el('cpProgresso');
+        if (prog) prog.textContent = i;
+
+        var resp = await fetch('/api/pacientes?action=importar_cadastro', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            registros: bloco,
+            simular: opcoes.simular,
+            criarNovos: opcoes.criarNovos,
+            sobrescrever: opcoes.sobrescrever
+          })
+        });
+
+        var dados = await resp.json().catch(function () { return null; });
+
+        if (!resp.ok || !dados || !dados.sucesso) {
+          throw new Error((dados && dados.erro) || ('Falha no servidor (' + resp.status + ').'));
+        }
+
+        total.atualizados += dados.resumo.atualizados;
+        total.criados += dados.resumo.criados;
+        total.semAlteracao += dados.resumo.semAlteracao;
+        total.erros += dados.resumo.erros;
+        detalhes = detalhes.concat(dados.detalhes || []);
+      }
+
+      if (typeof Swal !== 'undefined') Swal.close();
+      mostrarResultado(total, detalhes, simular);
+    } catch (erro) {
+      if (typeof Swal !== 'undefined') Swal.close();
+      mostrarResultado(total, detalhes, simular);
+      aviso('A importação parou', erro.message + ' Os blocos anteriores já foram processados.', 'error');
+    } finally {
+      ocupado = false;
+    }
+  }
+
+  var ROTULO = {
+    atualizado: 'Atualizado', criado: 'Criado', atualizar: 'Será atualizado',
+    criar: 'Será criado', erro: 'Erro', ignorado: 'Ignorado'
+  };
+
+  function mostrarResultado(t, detalhes, simulado) {
+    el('cpResultado').classList.remove('d-none');
+    el('cpVazio').classList.add('d-none');
+
+    el('cpNumAtualizados').textContent = t.atualizados;
+    el('cpNumCriados').textContent = t.criados;
+    el('cpNumSemAlt').textContent = t.semAlteracao;
+    el('cpNumErros').textContent = t.erros;
+
+    var alerta = el('cpResultadoAlerta');
+    alerta.className = 'alert ' + (t.erros ? 'alert-warning' : (simulado ? 'alert-info' : 'alert-success'));
+    alerta.textContent = simulado
+      ? 'Simulação — nada foi gravado.'
+      : (t.erros ? 'Importação concluída com alguns erros.' : 'Importação concluída com sucesso!');
+
+    var box = el('cpDetalhes');
+    box.innerHTML = '';
+
+    var ul = document.createElement('ul');
+    ul.className = 'list-unstyled small mb-0';
+
+    // erros primeiro; limita para não pesar a tela
+    detalhes.slice().sort(function (a, b) {
+      return (b.status === 'erro') - (a.status === 'erro');
+    }).slice(0, 300).forEach(function (d) {
+      var li = document.createElement('li');
+      li.className = d.status === 'erro' ? 'text-danger' : '';
+      li.textContent = 'PCod ' + d.pcod + ' — ' + (ROTULO[d.status] || d.status) + (d.msg ? ': ' + d.msg : '');
+      ul.appendChild(li);
+    });
+
+    if (!detalhes.length) {
+      var vazio = document.createElement('li');
+      vazio.className = 'text-muted';
+      vazio.textContent = 'Nenhum detalhe.';
+      ul.appendChild(vazio);
+    }
+
+    box.appendChild(ul);
+  }
+
+  function limpar() {
+    registros = [];
+    el('cpArquivo').value = '';
+    el('cpPreviewBox').classList.add('d-none');
+    el('cpResultado').classList.add('d-none');
+    el('cpVazio').classList.remove('d-none');
+    el('cpBtnLimpar').disabled = true;
+    el('cpBtnSimular').disabled = true;
+    el('cpBtnImportar').disabled = true;
+  }
+
+  function confirmarImportacao() {
+    var texto = registros.length + ' paciente(s) serão processados' +
+      (el('cpSobrescrever').checked ? ', SOBRESCREVENDO dados já preenchidos.' : ' (só completa o que está vazio).');
+
+    if (typeof Swal === 'undefined') {
+      if (confirm(texto)) enviar(false);
+      return;
+    }
+
+    Swal.fire({
+      icon: 'question',
+      title: 'Confirmar importação?',
+      text: texto,
+      showCancelButton: true,
+      confirmButtonText: 'Importar',
+      cancelButtonText: 'Cancelar'
+    }).then(function (r) { if (r.isConfirmed) enviar(false); });
+  }
+
+  el('cpArquivo').addEventListener('change', carregarArquivo);
+  el('cpCodificacao').addEventListener('change', carregarArquivo);
+  el('cpBtnLimpar').addEventListener('click', limpar);
+  el('cpBtnSimular').addEventListener('click', function () { enviar(true); });
+  el('cpBtnImportar').addEventListener('click', confirmarImportacao);
+})();
+</script>
