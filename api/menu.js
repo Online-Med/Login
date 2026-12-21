@@ -1,13 +1,30 @@
 // api/menu.js
 import { sb, validarSessao } from './_seguranca.js';
 
-function gerarChavePagina(pagina = '') {
-  return String(pagina || '')
+// Gera a chave do módulo. DEVE ser igual à usada na Central de Acessos
+// (config_acessos.html) e no dashboard.html:
+//   1) modulo_chave, se existir
+//   2) nome da página sem .html
+//   3) descrição sem acento (usado pelos grupos do menu, que não têm página)
+function chaveModulo(item) {
+  if (item.modulo_chave) return String(item.modulo_chave).toLowerCase().trim();
+
+  const pagina = String(item.pagina || '')
     .replace(/\.html$/i, '')
     .replace(/[^a-zA-Z0-9]+/g, '_')
     .replace(/^_|_$/g, '')
     .toLowerCase();
+
+  if (pagina) return pagina;
+
+  return String(item.descricao || '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_|_$/g, '')
+    .toLowerCase();
 }
+
+const ehFilho = item => String(item.ordem).includes('.');
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -22,7 +39,6 @@ export default async function handler(req, res) {
 
   try {
     // Identidade e perfil vêm da sessão validada no servidor.
-    // Nada vindo do navegador (header x-user-email etc.) é usado.
     const perfilUpper = String(sessao.perfil || '').trim().toUpperCase();
 
     const rMenu = await sb('menu?select=*');
@@ -38,10 +54,11 @@ export default async function handler(req, res) {
     }
 
     const menuTratado = rawData.map(item => ({
-      ordem:     item.ordem     || item.Ordem     || item.ORDEM,
-      descricao: item.descricao || item.Descricao || item.Descrição,
-      pagina:    item.pagina    || item.Pagina,
-      icone:     item.icone     || 'bi-folder2'
+      ordem:        item.ordem     || item.Ordem     || item.ORDEM,
+      descricao:    item.descricao || item.Descricao || item.Descrição,
+      pagina:       item.pagina    || item.Pagina,
+      icone:        item.icone     || 'bi-folder2',
+      modulo_chave: item.modulo_chave
     }));
 
     menuTratado.sort((a, b) =>
@@ -70,11 +87,32 @@ export default async function handler(req, res) {
       });
     }
 
-    const itensFiltrados = menuTratado.filter(item => {
-      const pagLower = String(item.pagina || '').toLowerCase();
-      if (pagLower === 'config_acessos.html') return false;
-      return Boolean(mapaPermissoes[gerarChavePagina(item.pagina)]);
-    });
+    const permitido = item =>
+      String(item.pagina || '').toLowerCase() !== 'config_acessos.html' &&
+      mapaPermissoes[chaveModulo(item)] === true;
+
+    // Grupo (pai) aparece se tiver pelo menos um filho liberado.
+    // Item sem filhos (ex.: Pacientes) aparece se ele próprio estiver liberado.
+    const itensFiltrados = [];
+
+    menuTratado
+      .filter(item => !ehFilho(item))
+      .forEach(pai => {
+        const filhosDoPai = menuTratado.filter(i =>
+          String(i.ordem).startsWith(pai.ordem + '.')
+        );
+
+        if (filhosDoPai.length === 0) {
+          if (permitido(pai)) itensFiltrados.push(pai);
+          return;
+        }
+
+        const filhosLiberados = filhosDoPai.filter(permitido);
+
+        if (filhosLiberados.length) {
+          itensFiltrados.push(pai, ...filhosLiberados);
+        }
+      });
 
     return res.status(200).json({
       itens: itensFiltrados,
