@@ -8,6 +8,18 @@
   </nav>
 </div>
 
+<style>
+  .etq-wrap { position:relative; }
+  .etq-drop { position:absolute; z-index:1080; left:0; right:0; top:100%; background:#fff;
+    border:1px solid #dee2e6; border-radius:8px; box-shadow:0 4px 16px rgba(0,0,0,.12);
+    max-height:260px; overflow-y:auto; }
+  .etq-drop .dd-item { padding:8px 12px; cursor:pointer; font-size:.85rem; border-bottom:1px solid #f5f5f5; }
+  .etq-drop .dd-item:hover, .etq-drop .dd-item.ativo { background:#f0f4ff; }
+  .etq-drop .dd-item:last-child { border-bottom:none; }
+  .etq-drop .dd-nome { font-weight:600; }
+  .etq-drop .dd-sub { font-size:.72rem; color:#6c757d; }
+</style>
+
 <div class="row g-3">
   <div class="col-lg-5">
     <div class="card shadow-sm border-0">
@@ -17,10 +29,13 @@
       <div class="card-body">
         <div class="row g-2 mb-3">
           <div class="col-8">
-            <label class="form-label fw-bold small mb-1">PCod do paciente</label>
-            <div class="input-group">
-              <input type="text" inputmode="numeric" class="form-control form-control-lg" id="etqPcod" maxlength="15" autocomplete="off" placeholder="Ex.: 14009">
-              <button class="btn btn-primary" type="button" id="etqBuscar"><i class="bi bi-search"></i> Buscar</button>
+            <label class="form-label fw-bold small mb-1">Paciente (nome, PCod ou CPF)</label>
+            <div class="etq-wrap">
+              <div class="input-group">
+                <input type="text" class="form-control form-control-lg" id="etqPcod" maxlength="60" autocomplete="off" placeholder="Digite o nome ou o código...">
+                <button class="btn btn-primary" type="button" id="etqBuscar"><i class="bi bi-search"></i></button>
+              </div>
+              <div class="etq-drop d-none" id="etqDrop"></div>
             </div>
           </div>
           <div class="col-4">
@@ -57,8 +72,8 @@
           <div class="col-4">
             <label class="form-label small fw-bold mb-1">Imprimir</label>
             <select class="form-select form-select-sm" id="etqConvModo">
-              <option value="cod">Código</option>
-              <option value="nome" selected>Nome</option>
+              <option value="cod" selected>Código</option>
+              <option value="nome">Nome</option>
             </select>
           </div>
         </div>
@@ -334,10 +349,113 @@
     ajustarTextos(caixa);
   }
 
-  // ── busca ──
-  async function buscar() {
-    var pcod = el('etqPcod').value.replace(/\D/g, '');
-    if (!pcod || +pcod <= 0) { msg('Informe um PCod válido.', 'text-danger'); return; }
+  // ── busca (nome, PCod ou CPF) ──
+  var RESULTADOS = [];
+  var tmrBusca = null;
+
+  function fecharDrop() { el('etqDrop').classList.add('d-none'); }
+
+  function dataBR(iso) {
+    var d = String(iso || '').split('T')[0].split('-');
+    return d.length === 3 ? d[2] + '/' + d[1] + '/' + d[0] : '';
+  }
+
+  function mostrarResultados(lista) {
+    var drop = el('etqDrop');
+    drop.innerHTML = '';
+    RESULTADOS = lista;
+
+    if (!lista.length) {
+      var vazio = document.createElement('div');
+      vazio.className = 'dd-item text-muted';
+      vazio.textContent = 'Nenhum paciente encontrado';
+      drop.appendChild(vazio);
+    } else {
+      lista.forEach(function (p, idx) {
+        var item = document.createElement('div');
+        item.className = 'dd-item';
+        item.setAttribute('data-idx', idx);
+
+        var n = document.createElement('div');
+        n.className = 'dd-nome';
+        n.textContent = p.Nome || '';
+
+        var sub = document.createElement('div');
+        sub.className = 'dd-sub';
+        var nasc = dataBR(p.Data_Nascimento);
+        sub.textContent = [
+          p.pcod ? 'PCOD: ' + p.pcod : '',
+          p.Documento ? 'CPF: ' + p.Documento : '',
+          nasc ? 'Nasc: ' + nasc : ''
+        ].filter(Boolean).join(' · ');
+
+        item.appendChild(n);
+        item.appendChild(sub);
+        drop.appendChild(item);
+      });
+    }
+
+    drop.classList.remove('d-none');
+  }
+
+  async function pesquisar(termo) {
+    try {
+      var r = await fetch('/api/pacientes?busca=' + encodeURIComponent(termo), {
+        credentials: 'same-origin', cache: 'no-store'
+      });
+      var j = await r.json().catch(function () { return null; });
+
+      if (!r.ok || !j || !j.sucesso) {
+        fecharDrop();
+        msg((j && j.erro) || ('Erro ao buscar (' + r.status + ').'), 'text-danger');
+        return;
+      }
+
+      msg('');
+      // só mostra se o campo ainda tem o mesmo termo (evita resposta atrasada)
+      if (el('etqPcod').value.trim() === termo) mostrarResultados(j.dados || []);
+    } catch (e) {
+      fecharDrop();
+      msg('Falha de comunicação com o servidor.', 'text-danger');
+    }
+  }
+
+  function aoDigitar() {
+    if (tmrBusca) clearTimeout(tmrBusca);
+    var termo = el('etqPcod').value.trim();
+    var soNumero = /^\d+$/.test(termo);
+
+    if (termo.length < (soNumero ? 1 : 2)) { fecharDrop(); return; }
+    tmrBusca = setTimeout(function () { pesquisar(termo); }, 350);
+  }
+
+  function escolher(idx) {
+    var p = RESULTADOS[idx];
+    if (!p) return;
+    el('etqPcod').value = p.Nome || String(p.pcod);
+    fecharDrop();
+    carregarPaciente(p.pcod);
+  }
+
+  // Enter / botão: PCod exato carrega direto; senão pesquisa pelo texto
+  function aoConfirmar() {
+    if (tmrBusca) clearTimeout(tmrBusca);
+    var termo = el('etqPcod').value.trim();
+    if (!termo) { msg('Digite o nome, o PCod ou o CPF.', 'text-danger'); return; }
+
+    if (/^\d+$/.test(termo) && +termo > 0 && termo.length <= 8) {
+      fecharDrop();
+      carregarPaciente(termo);
+      return;
+    }
+
+    if (RESULTADOS.length === 1 && !el('etqDrop').classList.contains('d-none')) { escolher(0); return; }
+    pesquisar(termo);
+  }
+
+  async function carregarPaciente(pcodInformado) {
+    var pcod = String(pcodInformado).replace(/\D/g, '');
+    if (!pcod || +pcod <= 0) { msg('PCod inválido.', 'text-danger'); return; }
 
     msg('Buscando...', 'text-muted');
 
@@ -361,7 +479,7 @@
         nome = '';
       } else {
         nome = nome.replace(new RegExp('[\\s,\\-]*\\b' + pcod + '\\s*M?\\s*$', 'i'), '').trim();
-        msg('Paciente encontrado.', 'text-success');
+        msg('Paciente ' + pcod + ' carregado.', 'text-success');
       }
 
       var rua = String(p.Endereco || '').trim();
@@ -483,8 +601,24 @@
   }
 
   // ── eventos ──
-  el('etqBuscar').addEventListener('click', buscar);
-  el('etqPcod').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); buscar(); } });
+  el('etqBuscar').addEventListener('click', aoConfirmar);
+  el('etqPcod').addEventListener('input', aoDigitar);
+  el('etqPcod').addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') { ev.preventDefault(); aoConfirmar(); }
+    if (ev.key === 'Escape') fecharDrop();
+  });
+  el('etqDrop').addEventListener('click', function (ev) {
+    var item = ev.target.closest('.dd-item[data-idx]');
+    if (item) escolher(+item.getAttribute('data-idx'));
+  });
+
+  // fecha a lista ao clicar fora (remove o ouvinte antigo se a página for recarregada)
+  if (window._etqDocClick) document.removeEventListener('click', window._etqDocClick);
+  window._etqDocClick = function (ev) {
+    var wrap = document.querySelector('.etq-wrap');
+    if (wrap && !wrap.contains(ev.target)) fecharDrop();
+  };
+  document.addEventListener('click', window._etqDocClick);
   ['etqNome', 'etqEnd', 'etqBairro', 'etqCep'].forEach(function (id) {
     el(id).addEventListener('input', renderPreview);
   });
