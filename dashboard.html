@@ -70,6 +70,50 @@
   let ultimaVerificacao = 0;
   let redirecionando = false;
 
+  // ── Renovação automática da sessão ─────────────────────────────────
+  // Quando o token vence, o servidor renova com o cookie de renovação.
+  // Aqui: (1) se qualquer chamada /api voltar 401, renova e repete a chamada;
+  //       (2) enquanto o usuário está usando, renova a cada 5 min (mantém ativo).
+  // Sem uso por ~30 min (limite do servidor) a sessão cai e volta ao login.
+  const fetchOriginal = window.fetch.bind(window);
+  let renovandoSessao = null;
+
+  function renovarSessao() {
+    if (!renovandoSessao) {
+      renovandoSessao = fetchOriginal('/api/login?acao=renovar', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store'
+      })
+        .then(function (r) { return r.ok; })
+        .catch(function () { return null; }) // erro de rede: não sabemos
+        .then(function (v) { renovandoSessao = null; return v; });
+    }
+    return renovandoSessao;
+  }
+
+  window.fetch = async function (entrada, opcoes) {
+    const resp = await fetchOriginal(entrada, opcoes);
+    if (resp.status !== 401) return resp;
+
+    const url = typeof entrada === 'string' ? entrada : ((entrada && entrada.url) || '');
+    // só APIs do sistema; nunca a rota de login (evita laço)
+    if (url.indexOf('/api/') !== 0 || url.indexOf('/api/login') === 0) return resp;
+
+    const renovada = await renovarSessao();
+    if (renovada === true) return fetchOriginal(entrada, opcoes);
+    if (renovada === false) voltarAoLogin();
+    return resp;
+  };
+
+  let ultimaAtividade = Date.now();
+  ['click', 'keydown', 'mousemove', 'touchstart', 'scroll'].forEach(function (ev) {
+    document.addEventListener(ev, function () { ultimaAtividade = Date.now(); }, { passive: true });
+  });
+
+  setInterval(function () {
+    if (!usuarioAutenticado || redirecionando) return;
+    if (Date.now() - ultimaAtividade < 5 * 60 * 1000) renovarSessao();
+  }, 5 * 60 * 1000);
+
   function limparDadosSessao() {
     ['onlineMed_usuario', 'onlineMed_email', 'onlineMed_perfil', 'onlineMed_permissoes']
       .forEach(chave => localStorage.removeItem(chave));
@@ -84,9 +128,15 @@
 
   async function verificarSessao() {
     try {
-      const resposta = await fetch('/api/login', {
-        method: 'GET', credentials: 'same-origin', cache: 'no-store'
-      });
+      const consultar = function () {
+        return fetch('/api/login', {
+          method: 'GET', credentials: 'same-origin', cache: 'no-store'
+        });
+      };
+      let resposta = await consultar();
+      if (resposta.status === 401 && (await renovarSessao()) === true) {
+        resposta = await consultar();
+      }
       if (resposta.status === 401 || resposta.status === 403) {
         voltarAoLogin();
         return false;
@@ -114,7 +164,9 @@
       document.body.style.visibility = 'visible';
       return true;
     } catch (erro) {
+      // Falha de rede/servidor passageira NÃO desloga quem já estava usando.
       console.error('Nao foi possivel validar a sessao:', erro);
+      if (usuarioAutenticado) return true;
       voltarAoLogin();
       return false;
     }
