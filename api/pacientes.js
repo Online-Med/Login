@@ -55,7 +55,8 @@ export default async function handler(req, res) {
   }
 
   // A tela de etiqueta só precisa CONSULTAR um paciente por PCod (nunca alterar)
-  const soConsultaPorPcod = method === 'GET' && query.pcod !== undefined;
+  const soConsultaPorPcod =
+    method === 'GET' && (query.pcod !== undefined || query.busca !== undefined);
   const modulosPermitidos = soConsultaPorPcod ? [...MODULOS, 'etiqueta'] : MODULOS;
 
   if (!(await exigirModulo(sessao, modulosPermitidos))) {
@@ -65,6 +66,44 @@ export default async function handler(req, res) {
   try {
     // ─────────────── GET ───────────────
     if (method === 'GET') {
+      // Busca rápida (nome, PCod ou CPF) para autocompletar — campos resumidos
+      if (query.busca !== undefined) {
+        const termo = limparTexto(query.busca, 60);
+        if (termo.length < 1) return res.status(200).json({ sucesso: true, dados: [] });
+
+        const sel = 'select=pcod,Nome,Documento,Data_Nascimento,Celular&order=Nome.asc&limit=10';
+        const enc = encodeURIComponent;
+        const buscas = [];
+
+        if (/^\d+$/.test(termo)) {
+          const p = idValido(termo);
+          if (p) buscas.push(sb(`pacientes?pcod=eq.${p}&${sel}`));
+        }
+
+        if (termo.length >= 2) {
+          buscas.push(sb(`pacientes?Nome=ilike.*${enc(termo)}*&${sel}`));
+
+          const soDigitos = termo.replace(/\D/g, '');
+          if (soDigitos.length >= 3) {
+            buscas.push(sb(`pacientes?Documento=ilike.*${enc(soDigitos)}*&${sel}`));
+          }
+          if (/[.\-]/.test(termo)) {
+            buscas.push(sb(`pacientes?Documento=ilike.*${enc(termo)}*&${sel}`));
+          }
+        }
+
+        const resultados = await Promise.all(buscas);
+        const unicos = new Map();
+
+        resultados.forEach(({ ok, data }) => {
+          if (ok && Array.isArray(data)) {
+            data.forEach(pac => { if (pac.pcod) unicos.set(String(pac.pcod), pac); });
+          }
+        });
+
+        return res.status(200).json({ sucesso: true, dados: [...unicos.values()].slice(0, 15) });
+      }
+
       const url = new URL(`${SUPABASE_URL}/rest/v1/pacientes`);
 
       if (query.pcod !== undefined) {
