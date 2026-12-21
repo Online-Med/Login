@@ -137,12 +137,19 @@
 
   // Gera uma chave normalizada a partir da página ou descrição do item
   function obterChaveModulo(item) {
-    if (item.modulo_chave) return String(item.modulo_chave).toLowerCase();
-    const pag = String(item.pagina || '').replace('.html', '').toLowerCase();
+    // DEVE ser igual ao gerarChaveModulo da Central de Acessos e ao chaveModulo do api/menu.js
+    if (item.modulo_chave) return String(item.modulo_chave).toLowerCase().trim();
+    const pag = String(item.pagina || '')
+      .replace(/\.html$/i, '')
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .toLowerCase();
     if (pag) return pag;
     return String(item.descricao || '')
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .toLowerCase();
   }
 
   // Lê permissões locais se existirem (ex: {"pacientes": true, "agenda": false})
