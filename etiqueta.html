@@ -1,0 +1,399 @@
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <nav aria-label="breadcrumb">
+    <ol class="breadcrumb mb-0">
+      <li class="breadcrumb-item"><i class="bi bi-house-door-fill me-1"></i> INÍCIO</li>
+      <li class="breadcrumb-item">Ferramentas</li>
+      <li class="breadcrumb-item active fw-bold text-primary">ETIQUETA DO PACIENTE</li>
+    </ol>
+  </nav>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card shadow-sm border-0">
+      <div class="card-header bg-white py-3">
+        <h5 class="mb-0"><i class="bi bi-upc-scan text-primary me-2"></i>Dados da etiqueta</h5>
+      </div>
+      <div class="card-body">
+        <div class="row g-2 mb-3">
+          <div class="col-8">
+            <label class="form-label fw-bold small mb-1">PCod do paciente</label>
+            <div class="input-group">
+              <input type="text" inputmode="numeric" class="form-control form-control-lg" id="etqPcod" maxlength="15" autocomplete="off" placeholder="Ex.: 14009">
+              <button class="btn btn-primary" type="button" id="etqBuscar"><i class="bi bi-search"></i> Buscar</button>
+            </div>
+          </div>
+          <div class="col-4">
+            <label class="form-label fw-bold small mb-1">Quantidade</label>
+            <input type="number" class="form-control form-control-lg" id="etqQtd" min="1" max="50" value="1">
+          </div>
+        </div>
+
+        <div id="etqMsg" class="small mb-2"></div>
+
+        <div class="mb-2">
+          <label class="form-label small fw-bold mb-1">Nome</label>
+          <input type="text" class="form-control form-control-sm" id="etqNome" maxlength="120">
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-bold mb-1">Endereço</label>
+          <input type="text" class="form-control form-control-sm" id="etqEnd" maxlength="200">
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-8">
+            <label class="form-label small fw-bold mb-1">Bairro - UF</label>
+            <input type="text" class="form-control form-control-sm" id="etqBairro" maxlength="120">
+          </div>
+          <div class="col-4">
+            <label class="form-label small fw-bold mb-1">CEP</label>
+            <input type="text" class="form-control form-control-sm" id="etqCep" maxlength="12">
+          </div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-bold mb-1">Convênio</label>
+          <input type="text" class="form-control form-control-sm" id="etqConv" maxlength="40">
+        </div>
+
+        <details class="mb-3">
+          <summary class="small fw-bold" style="cursor:pointer">Ajuste fino da impressão</summary>
+          <div class="row g-2 mt-1">
+            <div class="col-6 col-md-3">
+              <label class="form-label small mb-1">Papel larg. (mm)</label>
+              <input type="number" step="0.5" class="form-control form-control-sm" id="etqLarg" value="100">
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label small mb-1">Papel alt. (mm)</label>
+              <input type="number" step="0.5" class="form-control form-control-sm" id="etqAlt" value="24">
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label small mb-1">Desloc. X (mm)</label>
+              <input type="number" step="0.1" class="form-control form-control-sm" id="etqX" value="0">
+            </div>
+            <div class="col-6 col-md-3">
+              <label class="form-label small mb-1">Desloc. Y (mm)</label>
+              <input type="number" step="0.1" class="form-control form-control-sm" id="etqY" value="0">
+            </div>
+          </div>
+          <div class="form-text">Use deslocamento para corrigir etiqueta cortada ou fora de posição. Fica salvo neste computador.</div>
+          <button type="button" class="btn btn-link btn-sm p-0" id="etqPadrao">Voltar ao padrão da planilha</button>
+        </details>
+
+        <div class="d-flex gap-2 flex-wrap">
+          <button class="btn btn-success" id="etqImprimir"><i class="bi bi-printer"></i> Imprimir</button>
+          <button class="btn btn-outline-secondary" id="etqJanela" title="Abre em nova janela, caso a impressão direta não respeite o tamanho">
+            <i class="bi bi-box-arrow-up-right"></i> Imprimir em nova janela
+          </button>
+          <button class="btn btn-outline-secondary" id="etqLimpar"><i class="bi bi-eraser"></i> Limpar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card shadow-sm border-0">
+      <div class="card-header bg-white py-3">
+        <h5 class="mb-0"><i class="bi bi-eye text-primary me-2"></i>Pré-visualização <small class="text-muted">(papel 100 × 24 mm, ampliado)</small></h5>
+      </div>
+      <div class="card-body">
+        <div style="overflow-x:auto">
+          <div id="etqPrevCaixa" style="position:relative;background:#fff;border:1px dashed #999;box-shadow:0 1px 4px rgba(0,0,0,.15);"></div>
+        </div>
+        <div class="alert alert-info small mt-3 mb-0">
+          <i class="bi bi-info-circle"></i>
+          Na janela de impressão do navegador, escolha a <strong>Zebra</strong>, margens <strong>Nenhuma</strong>, escala <strong>100%</strong>
+          e desmarque <strong>Cabeçalhos e rodapés</strong>.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ── Medidas da planilha ETIQUETA (A2:C5) ──────────────────────────────
+  // 3 colunas de 14,71 caracteres (≈108 px = 28,575 mm cada)
+  // Linhas: 21,75 pt / 15,75 pt / 15,75 pt / 15,75 pt
+  // Papel da impressora (Zebra ZD220, 203 dpi): 100 x 24 mm, margens 0
+  var COL_MM = 28.575;
+  var CHAVE = 'onlinemed_etiqueta_ajuste';
+  var PADRAO = { larg: 100, alt: 24, x: 0, y: 0 };
+  var ESCALA_PREV = 1.8;
+
+  function el(id) { return document.getElementById(id); }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function aviso(titulo, texto, icone) {
+    if (typeof Swal !== 'undefined') return Swal.fire({ icon: icone || 'info', title: titulo, text: texto });
+    alert(titulo + (texto ? '\n' + texto : ''));
+    return Promise.resolve();
+  }
+
+  function msg(texto, classe) {
+    var m = el('etqMsg');
+    m.className = 'small mb-2 ' + (classe || 'text-muted');
+    m.textContent = texto || '';
+  }
+
+  // ── ajuste salvo (preferência de impressão, nada sensível) ──
+  function lerAjuste() {
+    var a = Object.assign({}, PADRAO);
+    try {
+      var salvo = JSON.parse(localStorage.getItem(CHAVE) || 'null');
+      if (salvo) Object.keys(PADRAO).forEach(function (k) { if (isFinite(salvo[k])) a[k] = Number(salvo[k]); });
+    } catch (e) { /* sem storage: usa o padrão */ }
+    return a;
+  }
+
+  function ajusteAtual() {
+    function n(id, padrao, min, max) {
+      var v = parseFloat(String(el(id).value).replace(',', '.'));
+      if (!isFinite(v)) v = padrao;
+      return Math.min(max, Math.max(min, v));
+    }
+    return {
+      larg: n('etqLarg', PADRAO.larg, 20, 200),
+      alt: n('etqAlt', PADRAO.alt, 10, 200),
+      x: n('etqX', 0, -20, 20),
+      y: n('etqY', 0, -20, 20)
+    };
+  }
+
+  function salvarAjuste() {
+    try { localStorage.setItem(CHAVE, JSON.stringify(ajusteAtual())); } catch (e) { /* ignora */ }
+  }
+
+  function aplicarAjusteNosCampos(a) {
+    el('etqLarg').value = a.larg; el('etqAlt').value = a.alt;
+    el('etqX').value = a.x; el('etqY').value = a.y;
+  }
+
+  // ── dados ──
+  function dadosAtuais() {
+    return {
+      nome: el('etqNome').value.trim(),
+      end: el('etqEnd').value.trim(),
+      bairro: el('etqBairro').value.trim(),
+      cep: el('etqCep').value.trim(),
+      conv: el('etqConv').value.trim()
+    };
+  }
+
+  // ── etiqueta (mesmo desenho da planilha) ──
+  var CSS_ETIQUETA =
+    '.etq{position:relative;width:__LARG__mm;height:__ALT__mm;overflow:hidden;background:#fff;color:#000;' +
+    'font-family:Arial,Helvetica,sans-serif;}' +
+    '.g{position:absolute;left:__X__mm;top:__Y__mm;width:' + (COL_MM * 3) + 'mm;}' +
+    '.r{display:flex;align-items:center;overflow:hidden;white-space:nowrap;}' +
+    '.r2{height:21.75pt}.r3,.r4,.r5{height:15.75pt}' +
+    '.m{flex:1;min-width:0;overflow:hidden;padding-left:.3mm;}' +
+    '.c{flex:none;width:' + COL_MM + 'mm;overflow:hidden;}' +
+    '.f{flex:1;min-width:0;overflow:hidden;}' +
+    '.b{font-weight:bold}.ce{text-align:center}';
+
+  function montarEtiqueta(d, a) {
+    var css = CSS_ETIQUETA
+      .replace('__LARG__', a.larg).replace('__ALT__', a.alt)
+      .replace('__X__', a.x).replace('__Y__', a.y);
+
+    var html =
+      '<div class="etq"><div class="g">' +
+        '<div class="r r2"><div class="m b" style="font-size:8.5pt" data-fit="8.5">' + esc(d.nome) + '</div></div>' +
+        '<div class="r r3"><div class="m" style="font-size:8pt" data-fit="8">' + esc(d.end) + '</div></div>' +
+        '<div class="r r4">' +
+          '<div class="c ce" style="font-size:8pt">BAIRRO:</div>' +
+          '<div class="f" style="font-size:8pt" data-fit="8">' + esc(d.bairro) + '</div>' +
+        '</div>' +
+        '<div class="r r5">' +
+          '<div class="c" style="font-size:6pt">CONVÊNIO:</div>' +
+          '<div class="c b" style="font-size:7pt" data-fit="7">' + esc(d.conv) + '</div>' +
+          '<div class="f" style="font-size:8pt" data-fit="8">' + (d.cep ? 'CEP: ' + esc(d.cep) : '') + '</div>' +
+        '</div>' +
+      '</div></div>';
+
+    return { css: css, html: html };
+  }
+
+  // reduz a fonte só se o texto não couber (a planilha cortaria o texto)
+  function ajustarTextos(raiz) {
+    var itens = raiz.querySelectorAll('[data-fit]');
+    for (var i = 0; i < itens.length; i++) {
+      var e = itens[i];
+      var pt = parseFloat(e.getAttribute('data-fit')) || 8;
+      var guarda = 40;
+      while (e.scrollWidth > e.clientWidth + 0.5 && pt > 5.5 && guarda-- > 0) {
+        pt -= 0.25;
+        e.style.fontSize = pt + 'pt';
+      }
+    }
+  }
+
+  function renderPreview() {
+    var a = ajusteAtual();
+    var e = montarEtiqueta(dadosAtuais(), a);
+    var caixa = el('etqPrevCaixa');
+
+    caixa.style.width = (a.larg * ESCALA_PREV) + 'mm';
+    caixa.style.height = (a.alt * ESCALA_PREV) + 'mm';
+    caixa.innerHTML =
+      '<style>' + e.css.replace(/\.(etq|g|r|r2|r3|r4|r5|m|c|f|b|ce)\b/g, '#etqPrevCaixa .$1') + '</style>' +
+      '<div style="transform:scale(' + ESCALA_PREV + ');transform-origin:top left;width:' + a.larg + 'mm;height:' + a.alt + 'mm">' +
+      e.html + '</div>';
+
+    ajustarTextos(caixa);
+  }
+
+  // ── busca ──
+  async function buscar() {
+    var pcod = el('etqPcod').value.replace(/\D/g, '');
+    if (!pcod || +pcod <= 0) { msg('Informe um PCod válido.', 'text-danger'); return; }
+
+    msg('Buscando...', 'text-muted');
+
+    try {
+      var r = await fetch('/api/pacientes?pcod=' + encodeURIComponent(pcod), {
+        credentials: 'same-origin', cache: 'no-store'
+      });
+      var j = await r.json().catch(function () { return null; });
+
+      if (!r.ok || !j || !j.sucesso) {
+        msg((j && j.erro) || ('Erro ao buscar (' + r.status + ').'), 'text-danger');
+        return;
+      }
+
+      var p = j.paciente;
+      if (!p) { msg('Paciente ' + pcod + ' não encontrado.', 'text-danger'); return; }
+
+      var nome = String(p.Nome || '').trim();
+      if (nome === 'RESERVADO - AGUARDANDO DADOS') {
+        msg('Cadastro ainda não preenchido (código reservado).', 'text-warning');
+        nome = '';
+      } else {
+        nome = nome.replace(new RegExp('[\\s,\\-]*\\b' + pcod + '\\s*M?\\s*$', 'i'), '').trim();
+        msg('Paciente encontrado.', 'text-success');
+      }
+
+      var rua = String(p.Endereco || '').trim();
+      var numero = String(p.Numero || '').trim();
+      var compl = String(p.Complemento || '').trim();
+      var linhaEnd = rua;
+      if (numero && rua.indexOf(numero) < 0) linhaEnd += (linhaEnd ? ', ' : '') + numero;
+      if (compl && linhaEnd.indexOf(compl) < 0) linhaEnd += (linhaEnd ? ' ' : '') + compl;
+
+      var bairro = [String(p.Bairro || '').trim(), String(p.UF || '').trim()].filter(Boolean).join(' - ');
+
+      el('etqNome').value = nome;
+      el('etqEnd').value = linhaEnd;
+      el('etqBairro').value = bairro;
+      el('etqCep').value = String(p.CEP || '').trim();
+      el('etqConv').value = String(p.Convenio || '').trim();
+
+      renderPreview();
+    } catch (e) {
+      msg('Falha de comunicação com o servidor.', 'text-danger');
+    }
+  }
+
+  // ── impressão ──
+  function documentoImpressao(qtd) {
+    var a = ajusteAtual();
+    var e = montarEtiqueta(dadosAtuais(), a);
+    var corpo = '';
+    for (var i = 0; i < qtd; i++) corpo += e.html;
+
+    return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Etiqueta</title><style>' +
+      '@page{size:' + a.larg + 'mm ' + a.alt + 'mm;margin:0}' +
+      'html,body{margin:0;padding:0;background:#fff;width:' + a.larg + 'mm}' +
+      e.css +
+      '.etq{break-after:page;page-break-after:always}' +
+      '.etq:last-child{break-after:auto;page-break-after:auto}' +
+      '</style></head><body>' + corpo + '</body></html>';
+  }
+
+  function validarParaImprimir() {
+    var d = dadosAtuais();
+    if (!d.nome) { aviso('Sem dados', 'Busque um paciente (ou preencha o nome) antes de imprimir.', 'warning'); return null; }
+    var qtd = parseInt(el('etqQtd').value, 10);
+    if (!(qtd >= 1 && qtd <= 50)) { aviso('Quantidade inválida', 'Use de 1 a 50 etiquetas.', 'warning'); return null; }
+    salvarAjuste();
+    return qtd;
+  }
+
+  function imprimirIframe() {
+    var qtd = validarParaImprimir();
+    if (!qtd) return;
+
+    var antigo = document.getElementById('etqIframe');
+    if (antigo) antigo.remove();
+
+    var f = document.createElement('iframe');
+    f.id = 'etqIframe';
+    f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+    document.body.appendChild(f);
+
+    var doc = f.contentWindow.document;
+    doc.open();
+    doc.write(documentoImpressao(qtd));
+    doc.close();
+
+    setTimeout(function () {
+      ajustarTextos(doc);
+      f.contentWindow.focus();
+      f.contentWindow.print();
+      setTimeout(function () { f.remove(); }, 60000);
+    }, 200);
+  }
+
+  function imprimirJanela() {
+    var qtd = validarParaImprimir();
+    if (!qtd) return;
+
+    var w = window.open('', '_blank', 'width=520,height=300');
+    if (!w) { aviso('Pop-up bloqueado', 'Permita pop-ups deste site para usar esta opção.', 'warning'); return; }
+
+    w.document.open();
+    w.document.write(documentoImpressao(qtd));
+    w.document.close();
+
+    setTimeout(function () {
+      ajustarTextos(w.document);
+      w.focus();
+      w.print();
+    }, 250);
+  }
+
+  function limpar() {
+    ['etqPcod', 'etqNome', 'etqEnd', 'etqBairro', 'etqCep', 'etqConv'].forEach(function (id) { el(id).value = ''; });
+    el('etqQtd').value = 1;
+    msg('');
+    renderPreview();
+    el('etqPcod').focus();
+  }
+
+  // ── eventos ──
+  el('etqBuscar').addEventListener('click', buscar);
+  el('etqPcod').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); buscar(); } });
+  ['etqNome', 'etqEnd', 'etqBairro', 'etqCep', 'etqConv'].forEach(function (id) {
+    el(id).addEventListener('input', renderPreview);
+  });
+  ['etqLarg', 'etqAlt', 'etqX', 'etqY'].forEach(function (id) {
+    el(id).addEventListener('input', function () { renderPreview(); salvarAjuste(); });
+  });
+  el('etqPadrao').addEventListener('click', function () {
+    aplicarAjusteNosCampos(PADRAO); salvarAjuste(); renderPreview();
+  });
+  el('etqImprimir').addEventListener('click', imprimirIframe);
+  el('etqJanela').addEventListener('click', imprimirJanela);
+  el('etqLimpar').addEventListener('click', limpar);
+
+  aplicarAjusteNosCampos(lerAjuste());
+  renderPreview();
+  el('etqPcod').focus();
+})();
+</script>
