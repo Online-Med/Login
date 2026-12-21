@@ -350,3 +350,25 @@ export async function exigirModulo(sessao, modulos) {
 
   return ok && Array.isArray(data) && data.length > 0;
 }
+
+// Confere se a requisicao veio do proprio site (protecao extra contra CSRF).
+// Lanca erro se a origem for diferente; sem header Origin nao bloqueia.
+export function conferirOrigem(req) {
+  const origem = req.headers.origin;
+
+  if (!origem) return;
+
+  const host = req.headers['x-forwarded-host'] || req.headers.host;
+
+  let origemHost;
+
+  try {
+    origemHost = new URL(origem).host;
+  } catch {
+    throw new Error('Origem invalida');
+  }
+
+  if (origemHost !== host) {
+    throw new Error('Origem nao autorizada');
+  }
+}
