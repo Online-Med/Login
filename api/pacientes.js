@@ -54,7 +54,11 @@ export default async function handler(req, res) {
     }
   }
 
-  if (!(await exigirModulo(sessao, MODULOS))) {
+  // A tela de etiqueta só precisa CONSULTAR um paciente por PCod (nunca alterar)
+  const soConsultaPorPcod = method === 'GET' && query.pcod !== undefined;
+  const modulosPermitidos = soConsultaPorPcod ? [...MODULOS, 'etiqueta'] : MODULOS;
+
+  if (!(await exigirModulo(sessao, modulosPermitidos))) {
     return falha(res, 403, 'Sem permissão para acessar pacientes.');
   }
 
