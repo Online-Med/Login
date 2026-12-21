@@ -479,7 +479,7 @@
         nome = '';
       } else {
         nome = nome.replace(new RegExp('[\\s,\\-]*\\b' + pcod + '\\s*M?\\s*$', 'i'), '').trim();
-        nome = ' ' + pcod + ' - ' + nome;
+        nome = '_' + pcod + ' - ' + nome;
         msg('Paciente ' + pcod + ' carregado.', 'text-success');
       }
 
