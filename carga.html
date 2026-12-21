@@ -162,21 +162,23 @@
         try {
           var dados = [];
 
-          if (arquivo.name.endsWith('.csv')) {
-            var csv = e.target.result;
-            var linhas = csv.split('\n');
-            var cabecalho = linhas[0].split(',').map(function(c) { return c.trim().toLowerCase(); });
-            
-            for (var i = 1; i < linhas.length; i++) {
-              if (!linhas[i].trim()) continue;
-              var valores = linhas[i].split(',').map(function(v) { return v.trim(); });
-              var obj = {};
-              cabecalho.forEach(function(col, idx) {
-                obj[col] = valores[idx] || '';
-              });
-              dados.push(obj);
-            }
-       } else {
+if (/\.csv$/i.test(arquivo.name)) {
+  var csv = String(e.target.result).replace(/^\uFEFF/, ''); // tira o BOM do Excel
+  var linhas = csv.split(/\r?\n/);
+  // CSV brasileiro costuma usar ponto e vírgula
+  var sep = (linhas[0].split(';').length > linhas[0].split(',').length) ? ';' : ',';
+  var cabecalho = linhas[0].split(sep).map(function(c) { return c.trim().toLowerCase(); });
+
+  for (var i = 1; i < linhas.length; i++) {
+    if (!linhas[i].trim()) continue;
+    var valores = linhas[i].split(sep).map(function(v) { return v.trim(); });
+    var obj = {};
+    cabecalho.forEach(function(col, idx) { obj[col] = valores[idx] || ''; });
+    dados.push(obj);
+  }
+}
+          
+    else {
     // Excel
     if (typeof XLSX === 'undefined') {
         alert('Erro: XLSX não foi carregado. Tente novamente.');
@@ -271,7 +273,12 @@ window._cargaApp.dadosCarregados = dados.map(function(reg) {
         }
       };
 
-      leitor.readAsArrayBuffer(arquivo);
+     if (/\.csv$/i.test(arquivo.name)) {
+  leitor.readAsText(arquivo, 'UTF-8');
+} else {
+  leitor.readAsArrayBuffer(arquivo);
+}
+      
     };
 
     window.mostrarPreview = function(dados) {
