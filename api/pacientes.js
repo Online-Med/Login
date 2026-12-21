@@ -8,6 +8,7 @@ import {
   lerJson,
   idValido
 } from './_seguranca.js';
+import importarCadastro, { MODULO_CARGA_PACIENTES } from './_importar_pacientes.js';
 
 // Quem pode usar a API de pacientes (chave = nome da página sem .html).
 // A agenda e o atendimento também precisam buscar/cadastrar paciente.
@@ -36,12 +37,26 @@ export default async function handler(req, res) {
     return falha(res, 401, 'Sessão inválida ou ausente.');
   }
 
+  const { method } = req;
+  const query = req.query || {};
+
+  // Carga de cadastro (CSV): módulo próprio, separado do uso normal de pacientes
+  if (method === 'POST' && query.action === 'importar_cadastro') {
+    if (!(await exigirModulo(sessao, MODULO_CARGA_PACIENTES))) {
+      return falha(res, 403, 'Sem permissão para importar pacientes.');
+    }
+
+    try {
+      return await importarCadastro(req, res);
+    } catch (error) {
+      console.error('[api/pacientes.importar]', error.message);
+      return falha(res, 500, 'Erro interno ao importar pacientes.');
+    }
+  }
+
   if (!(await exigirModulo(sessao, MODULOS))) {
     return falha(res, 403, 'Sem permissão para acessar pacientes.');
   }
-
-  const { method } = req;
-  const query = req.query || {};
 
   try {
     // ─────────────── GET ───────────────
