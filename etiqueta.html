@@ -49,9 +49,18 @@
             <input type="text" class="form-control form-control-sm" id="etqCep" maxlength="12">
           </div>
         </div>
-        <div class="mb-3">
-          <label class="form-label small fw-bold mb-1">Convênio</label>
-          <input type="text" class="form-control form-control-sm" id="etqConv" maxlength="40">
+        <div class="row g-2 mb-3">
+          <div class="col-8">
+            <label class="form-label small fw-bold mb-1">Convênio</label>
+            <select class="form-select form-select-sm" id="etqConv"><option value="">Carregando...</option></select>
+          </div>
+          <div class="col-4">
+            <label class="form-label small fw-bold mb-1">Imprimir</label>
+            <select class="form-select form-select-sm" id="etqConvModo">
+              <option value="cod" selected>Código</option>
+              <option value="nome">Nome</option>
+            </select>
+          </div>
         </div>
 
         <details class="mb-3">
@@ -181,24 +190,100 @@
       end: el('etqEnd').value.trim(),
       bairro: el('etqBairro').value.trim(),
       cep: el('etqCep').value.trim(),
-      conv: el('etqConv').value.trim()
+      conv: textoConvenio()
     };
   }
 
-  // ── etiqueta (mesmo desenho da planilha) ──
-  var CSS_ETIQUETA =
-    '.etq{position:relative;width:__LARG__mm;height:__ALT__mm;overflow:hidden;background:#fff;color:#000;' +
-    'font-family:Arial,Helvetica,sans-serif;}' +
-    '.g{position:absolute;left:__X__mm;top:__Y__mm;width:' + (COL_MM * 3) + 'mm;}' +
-    '.r{display:flex;align-items:center;overflow:hidden;white-space:nowrap;}' +
-    '.r2{height:21.75pt}.r3,.r4,.r5{height:15.75pt}' +
-    '.m{flex:1;min-width:0;overflow:hidden;padding-left:.3mm;}' +
-    '.c{flex:none;width:' + COL_MM + 'mm;overflow:hidden;}' +
-    '.f{flex:1;min-width:0;overflow:hidden;}' +
-    '.b{font-weight:bold}.ce{text-align:center}';
+  // ── convênios (combo) ──
+  var CONVENIOS = [];
 
-  function montarEtiqueta(d, a) {
+  function campoCodigo(c) {
+    var chaves = ['id', 'ID', 'Id', 'id_convenio', 'ID_CONVENIO', 'codigo', 'CODIGO', 'Codigo', 'cod', 'COD'];
+    for (var i = 0; i < chaves.length; i++) {
+      if (c[chaves[i]] !== undefined && c[chaves[i]] !== null && String(c[chaves[i]]).trim() !== '') {
+        return String(c[chaves[i]]).trim();
+      }
+    }
+    return '';
+  }
+
+  function textoConvenio() {
+    var sel = el('etqConv');
+    var opt = sel.options[sel.selectedIndex];
+    if (!opt || !opt.value) return '';
+    var nome = opt.getAttribute('data-nome') || '';
+    var cod = opt.getAttribute('data-cod') || '';
+    return el('etqConvModo').value === 'cod' ? (cod || nome) : nome;
+  }
+
+  function montarCombo() {
+    var sel = el('etqConv');
+    sel.innerHTML = '';
+    var vazio = document.createElement('option');
+    vazio.value = ''; vazio.textContent = '(sem convênio)';
+    sel.appendChild(vazio);
+
+    CONVENIOS.forEach(function (c) {
+      var o = document.createElement('option');
+      var nome = String(c.CONVENIO || '').trim();
+      var cod = campoCodigo(c);
+      o.value = cod || nome;
+      o.setAttribute('data-nome', nome);
+      o.setAttribute('data-cod', cod);
+      o.textContent = cod ? nome + ' (' + cod + ')' : nome;
+      sel.appendChild(o);
+    });
+  }
+
+  // seleciona o convênio do cadastro (vem como código ou como nome)
+  function selecionarConvenio(valor) {
+    var sel = el('etqConv');
+    var v = String(valor || '').trim().toUpperCase();
+    if (!v) { sel.value = ''; return; }
+
+    var achou = Array.prototype.find.call(sel.options, function (o) {
+      return o.value &&
+        (String(o.value).toUpperCase() === v ||
+         String(o.getAttribute('data-nome') || '').toUpperCase() === v ||
+         String(o.getAttribute('data-cod') || '').toUpperCase() === v);
+    });
+
+    if (achou) { sel.value = achou.value; return; }
+
+    // valor do cadastro que não está na lista: mantém como opção para não perder
+    var o = document.createElement('option');
+    o.value = valor; o.setAttribute('data-nome', valor); o.setAttribute('data-cod', '');
+    o.textContent = valor + ' (fora da lista)';
+    sel.appendChild(o);
+    sel.value = valor;
+  }
+
+  async function carregarConvenios() {
+    try {
+      var r = await fetch('/api/convenios', { credentials: 'same-origin', cache: 'no-store' });
+      var j = await r.json();
+      CONVENIOS = (j && j.sucesso && Array.isArray(j.dados)) ? j.dados : [];
+    } catch (e) { CONVENIOS = []; }
+    montarCombo();
+    renderPreview();
+  }
+
+  // ── etiqueta (mesmo desenho da planilha) ──
+  // %P% = seletor do contêiner (a regra só vale dentro dele; não mexe no resto da tela)
+  var CSS_ETIQUETA =
+    '%P% .etq{position:relative;width:__LARG__mm;height:__ALT__mm;overflow:hidden;background:#fff;color:#000;' +
+    'font-family:Arial,Helvetica,sans-serif;box-sizing:border-box;}' +
+    '%P% .g{position:absolute;left:__X__mm;top:__Y__mm;width:' + (COL_MM * 3) + 'mm;}' +
+    '%P% .r{display:flex;align-items:center;overflow:hidden;white-space:nowrap;}' +
+    '%P% .r2{height:21.75pt}%P% .r3,%P% .r4,%P% .r5{height:15.75pt}' +
+    '%P% .m{flex:1;min-width:0;overflow:hidden;padding-left:.3mm;}' +
+    '%P% .c{flex:none;width:' + COL_MM + 'mm;overflow:hidden;}' +
+    '%P% .f{flex:1;min-width:0;overflow:hidden;}' +
+    '%P% .b{font-weight:bold}%P% .ce{text-align:center}';
+
+  function montarEtiqueta(d, a, escopo) {
     var css = CSS_ETIQUETA
+      .split('%P%').join(escopo)
       .replace('__LARG__', a.larg).replace('__ALT__', a.alt)
       .replace('__X__', a.x).replace('__Y__', a.y);
 
@@ -236,13 +321,13 @@
 
   function renderPreview() {
     var a = ajusteAtual();
-    var e = montarEtiqueta(dadosAtuais(), a);
+    var e = montarEtiqueta(dadosAtuais(), a, '#etqPrevCaixa');
     var caixa = el('etqPrevCaixa');
 
     caixa.style.width = (a.larg * ESCALA_PREV) + 'mm';
     caixa.style.height = (a.alt * ESCALA_PREV) + 'mm';
     caixa.innerHTML =
-      '<style>' + e.css.replace(/\.(etq|g|r|r2|r3|r4|r5|m|c|f|b|ce)\b/g, '#etqPrevCaixa .$1') + '</style>' +
+      '<style>' + e.css + '</style>' +
       '<div style="transform:scale(' + ESCALA_PREV + ');transform-origin:top left;width:' + a.larg + 'mm;height:' + a.alt + 'mm">' +
       e.html + '</div>';
 
@@ -292,7 +377,7 @@
       el('etqEnd').value = linhaEnd;
       el('etqBairro').value = bairro;
       el('etqCep').value = String(p.CEP || '').trim();
-      el('etqConv').value = String(p.Convenio || '').trim();
+      selecionarConvenio(p.Convenio);
 
       renderPreview();
     } catch (e) {
@@ -301,21 +386,8 @@
   }
 
   // ── impressão ──
-  function documentoImpressao(qtd) {
-    var a = ajusteAtual();
-    var e = montarEtiqueta(dadosAtuais(), a);
-    var corpo = '';
-    for (var i = 0; i < qtd; i++) corpo += e.html;
-
-    return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Etiqueta</title><style>' +
-      '@page{size:' + a.larg + 'mm ' + a.alt + 'mm;margin:0}' +
-      'html,body{margin:0;padding:0;background:#fff;width:' + a.larg + 'mm}' +
-      e.css +
-      '.etq{break-after:page;page-break-after:always}' +
-      '.etq:last-child{break-after:auto;page-break-after:auto}' +
-      '</style></head><body>' + corpo + '</body></html>';
-  }
-
+  // Imprime a própria página, escondendo tudo menos as etiquetas.
+  // (A impressão via iframe ignorava o tamanho do papel e saía A4 com cabeçalho/rodapé.)
   function validarParaImprimir() {
     var d = dadosAtuais();
     if (!d.nome) { aviso('Sem dados', 'Busque um paciente (ou preencha o nome) antes de imprimir.', 'warning'); return null; }
@@ -325,40 +397,73 @@
     return qtd;
   }
 
-  function imprimirIframe() {
+  function limparImpressao() {
+    var r = document.getElementById('etqPrintRoot');
+    var st = document.getElementById('etqPrintStyle');
+    if (r) r.remove();
+    if (st) st.remove();
+  }
+
+  function imprimir() {
     var qtd = validarParaImprimir();
     if (!qtd) return;
 
-    var antigo = document.getElementById('etqIframe');
-    if (antigo) antigo.remove();
+    limparImpressao();
 
-    var f = document.createElement('iframe');
-    f.id = 'etqIframe';
-    f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
-    document.body.appendChild(f);
+    var a = ajusteAtual();
+    var e = montarEtiqueta(dadosAtuais(), a, '#etqPrintRoot');
 
-    var doc = f.contentWindow.document;
-    doc.open();
-    doc.write(documentoImpressao(qtd));
-    doc.close();
+    var root = document.createElement('div');
+    root.id = 'etqPrintRoot';
+    root.style.cssText = 'position:fixed;left:-9999px;top:0;display:block';
+    var corpo = '';
+    for (var i = 0; i < qtd; i++) corpo += e.html;
+    root.innerHTML = corpo;
+    document.body.appendChild(root);
 
-    setTimeout(function () {
-      ajustarTextos(doc);
-      f.contentWindow.focus();
-      f.contentWindow.print();
-      setTimeout(function () { f.remove(); }, 60000);
-    }, 200);
+    var st = document.createElement('style');
+    st.id = 'etqPrintStyle';
+    st.textContent =
+      '@page{size:' + a.larg + 'mm ' + a.alt + 'mm;margin:0}' +
+      e.css +
+      '@media print{' +
+        'html,body{margin:0!important;padding:0!important;background:#fff!important;width:' + a.larg + 'mm!important;' +
+          'height:auto!important;min-height:0!important;overflow:visible!important;display:block!important}' +
+        'body>*:not(#etqPrintRoot){display:none!important}' +
+        '#etqPrintRoot{display:block!important;position:static!important;left:auto!important;top:auto!important;margin:0!important;padding:0!important}' +
+        '#etqPrintRoot .etq{break-after:page;page-break-after:always}' +
+        '#etqPrintRoot .etq:last-child{break-after:auto;page-break-after:auto}' +
+      '}';
+    document.head.appendChild(st);
+
+    ajustarTextos(root);          // mede com a caixa fora da tela
+    root.style.display = 'none';  // na tela fica oculto; no print o CSS acima mostra
+
+    window.addEventListener('afterprint', limparImpressao, { once: true });
+    setTimeout(function () { window.print(); }, 50);
   }
 
+  // Alternativa: janela própria (caso o navegador/driver não respeite o tamanho)
   function imprimirJanela() {
     var qtd = validarParaImprimir();
     if (!qtd) return;
+
+    var a = ajusteAtual();
+    var e = montarEtiqueta(dadosAtuais(), a, 'body');
+    var corpo = '';
+    for (var i = 0; i < qtd; i++) corpo += e.html;
 
     var w = window.open('', '_blank', 'width=520,height=300');
     if (!w) { aviso('Pop-up bloqueado', 'Permita pop-ups deste site para usar esta opção.', 'warning'); return; }
 
     w.document.open();
-    w.document.write(documentoImpressao(qtd));
+    w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Etiqueta</title><style>' +
+      '@page{size:' + a.larg + 'mm ' + a.alt + 'mm;margin:0}' +
+      'html,body{margin:0;padding:0;background:#fff;width:' + a.larg + 'mm}' +
+      e.css +
+      'body .etq{break-after:page;page-break-after:always}' +
+      'body .etq:last-child{break-after:auto;page-break-after:auto}' +
+      '</style></head><body>' + corpo + '</body></html>');
     w.document.close();
 
     setTimeout(function () {
@@ -369,7 +474,8 @@
   }
 
   function limpar() {
-    ['etqPcod', 'etqNome', 'etqEnd', 'etqBairro', 'etqCep', 'etqConv'].forEach(function (id) { el(id).value = ''; });
+    ['etqPcod', 'etqNome', 'etqEnd', 'etqBairro', 'etqCep'].forEach(function (id) { el(id).value = ''; });
+    el('etqConv').value = '';
     el('etqQtd').value = 1;
     msg('');
     renderPreview();
@@ -379,8 +485,11 @@
   // ── eventos ──
   el('etqBuscar').addEventListener('click', buscar);
   el('etqPcod').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); buscar(); } });
-  ['etqNome', 'etqEnd', 'etqBairro', 'etqCep', 'etqConv'].forEach(function (id) {
+  ['etqNome', 'etqEnd', 'etqBairro', 'etqCep'].forEach(function (id) {
     el(id).addEventListener('input', renderPreview);
+  });
+  ['etqConv', 'etqConvModo'].forEach(function (id) {
+    el(id).addEventListener('change', renderPreview);
   });
   ['etqLarg', 'etqAlt', 'etqX', 'etqY'].forEach(function (id) {
     el(id).addEventListener('input', function () { renderPreview(); salvarAjuste(); });
@@ -388,12 +497,13 @@
   el('etqPadrao').addEventListener('click', function () {
     aplicarAjusteNosCampos(PADRAO); salvarAjuste(); renderPreview();
   });
-  el('etqImprimir').addEventListener('click', imprimirIframe);
+  el('etqImprimir').addEventListener('click', imprimir);
   el('etqJanela').addEventListener('click', imprimirJanela);
   el('etqLimpar').addEventListener('click', limpar);
 
   aplicarAjusteNosCampos(lerAjuste());
   renderPreview();
+  carregarConvenios();
   el('etqPcod').focus();
 })();
 </script>
