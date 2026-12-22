@@ -235,7 +235,7 @@
           btn.addEventListener('click', () => {
             document.getElementById('paciente_id').value = btn.dataset.id;
             document.getElementById('paciente_nome').value = btn.dataset.nome;
-            inputBusca.value = `${btn.dataset.nome} (#${btn.dataset.id})`;
+            inputBusca.value = btn.dataset.nome;
             if (btn.dataset.tel) document.getElementById('telefone_whatsapp').value = btn.dataset.tel;
             if (btn.dataset.conv) selConv.value = btn.dataset.conv;
             listaPac.innerHTML = '';
