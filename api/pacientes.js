@@ -130,6 +130,21 @@ export default async function handler(req, res) {
 
       const nome = limparTexto(query.nome);
 
+       if (query.autocomplete === '1' && nome) {
+        const cols = 'pcod,Nome,Celular,Telefone,Convenio';
+        if (/^\d+$/.test(nome)) {
+          const p = idValido(nome);
+          if (!p) return res.status(200).json({ sucesso: true, dados: [] });
+          const r = await sb(`pacientes?select=${cols}&pcod=eq.${p}&limit=10`);
+          return res.status(200).json({ sucesso: true, dados: r.ok && Array.isArray(r.data) ? r.data : [] });
+        }
+
+        const r = await sb(
+          `pacientes?select=${cols}&Nome=ilike.*${encodeURIComponent(nome)}*&order=Nome.asc&limit=15`
+        );
+        return res.status(200).json({ sucesso: true, dados: r.ok && Array.isArray(r.data) ? r.data : [] });
+      }
+
       if (nome) {
         if (/^\d+$/.test(nome)) {
           const p = idValido(nome);
