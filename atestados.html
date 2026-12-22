@@ -104,11 +104,15 @@
     background:#fff; margin:0; padding:0;
   }
   .no-print { display:none !important; }
-  @page { size:A4; margin:10mm 20mm 30mm; }
+  @page { size:A4; margin:0; }
+  .a4-page {
+    padding: 20mm 25mm 30mm 20mm;
+    box-sizing: border-box;
+  }
   /* Rodapé fixado no fundo da página impressa */
   .a4-rodape {
     position:fixed;
-    bottom:0; left:10mm; right:20mm;
+    bottom:10mm; left:20mm; right:25mm;
     padding-top:8pt;
     border-top:1px solid #aaa;
     font-size:12pt;
@@ -116,6 +120,7 @@
     color:#444;
   }
 }
+
 
 /* ── Área de impressão A4 ─────────────────────────────────────── */
 #atestPrintArea {
