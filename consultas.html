@@ -120,7 +120,7 @@
               <th style="width: 9%;">Tipo</th>
               <th style="width: 11%;">Status</th>
               <th style="width: 8%;">Obs.</th>
-              <th class="text-end no-print" style="width: 6%;">Ações</th>
+              <th class="text-end no-print" style="width: 9%;">Ações</th>
             </tr>
           </thead>
           <tbody id="tbodyConsultas">
@@ -231,7 +231,6 @@
     return `${m[1].padStart(2, '0')}:${m[2]}`;
   };
 
-  // Ordena cronologicamente (data crescente, depois hora crescente, depois id)
   const ordenarCronologico = (lista) => {
     return [...lista].sort((a, b) => {
       const da = String(a.data_agenda || '');
@@ -281,7 +280,6 @@
     window.print();
   });
 
-  // Sugestão rápida de paciente por nome ou pcod
   let timerSug;
   const inpPac = document.getElementById('f_paciente');
   const boxSug = document.getElementById('sug_paciente_filtro');
@@ -367,13 +365,11 @@
       const res = await apiFetch(`/api/atendimento?${params.toString()}`);
       const bruta = Array.isArray(res.dados) ? res.dados : [];
 
-      // Ordena da mais antiga para a mais recente para atribuir 1, 2, 3...
       const cronologica = ordenarCronologico(bruta).map((item, idx) => ({
         ...item,
         numeroOrdem: idx + 1
       }));
 
-      // Exibe da mais recente para a mais antiga (mantendo a mais antiga como #1 na base)
       consultasCache = [...cronologica].reverse();
       document.getElementById('totalConsultas').textContent = `${consultasCache.length} registro(s)`;
 
@@ -393,9 +389,12 @@
           <td>${c.tipo || ''}</td>
           <td><span class="badge bg-secondary">${c.status || ''}</span></td>
           <td class="text-truncate" style="max-width: 150px;" title="${(c.observacao || '').replace(/"/g, '&quot;')}">${c.observacao || ''}</td>
-          <td class="text-end no-print">
-            <button type="button" class="btn btn-sm btn-outline-primary btn-editar-cons" data-id="${c.id}" title="Editar">
+          <td class="text-end no-print text-nowrap">
+            <button type="button" class="btn btn-sm btn-outline-primary btn-editar-cons me-1" data-id="${c.id}" title="Editar">
               <i class="bi bi-pencil"></i>
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-danger btn-excluir-cons" data-id="${c.id}" title="Excluir">
+              <i class="bi bi-trash"></i>
             </button>
           </td>
         </tr>
@@ -403,6 +402,10 @@
 
       tbody.querySelectorAll('.btn-editar-cons').forEach(btn => {
         btn.addEventListener('click', () => abrirEdicao(Number(btn.dataset.id)));
+      });
+
+      tbody.querySelectorAll('.btn-excluir-cons').forEach(btn => {
+        btn.addEventListener('click', () => excluirConsulta(Number(btn.dataset.id)));
       });
     } catch (err) {
       tbody.innerHTML = `<tr><td colspan="10" class="text-danger text-center py-3">Erro ao carregar: ${err.message}</td></tr>`;
@@ -426,6 +429,33 @@
     if (window.bootstrap && window.bootstrap.Modal) {
       modalEd = new window.bootstrap.Modal(document.getElementById('modalEditarCons'));
       modalEd.show();
+    }
+  }
+
+  async function excluirConsulta(id) {
+    const c = consultasCache.find(item => item.id === id);
+    const desc = c ? `${c.paciente_nome || 'Consulta'} (${fmtData(c.data_agenda)} ${c.hora_agenda || ''})` : `#${id}`;
+
+    const confirmou = window.Swal
+      ? (await Swal.fire({
+          icon: 'warning',
+          title: 'Excluir consulta?',
+          text: `Deseja excluir ${desc}?`,
+          showCancelButton: true,
+          confirmButtonText: 'Sim, excluir',
+          cancelButtonText: 'Cancelar'
+        })).isConfirmed
+      : window.confirm(`Deseja realmente excluir ${desc}?`);
+
+    if (!confirmou) return;
+
+    try {
+      await apiFetch(`/api/atendimento?action=consultas_excluir&id=${id}`, {
+        method: 'DELETE'
+      });
+      await carregarConsultas();
+    } catch (err) {
+      alert('Erro ao excluir consulta: ' + err.message);
     }
   }
 
@@ -470,3 +500,4 @@
   })();
 })();
 </script>
+
