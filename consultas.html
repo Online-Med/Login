@@ -247,7 +247,17 @@
     return m ? m[1] : '';
   };
 
-  const nomeExibicao = (c) => String(c?.paciente_nome || '').trim();
+    const nomeExibicao = (c) => {
+    let n = String(c?.paciente_nome || '').trim();
+    const cod = codigoPaciente(c);
+    if (cod) {
+      n = n.replace(new RegExp('[\\s,\\-]*\\b' + cod + '(\\s*M)?\\s*$', 'i'), (m, mm) => (mm ? ' M' : '')).trim();
+    } else {
+      n = n.replace(/[\s,\-]*\b\d{1,8}(\s*M)?\s*$/i, (m, mm) => (mm ? ' M' : '')).trim();
+    }
+    return n;
+  };
+
 
   const ordenarCronologico = (lista) => {
     return [...lista].sort((a, b) => {
