@@ -224,15 +224,15 @@
   };
 
   // ───────────── limpeza dos campos ─────────────
+  // O nome é gravado exatamente como está na planilha (inclui o código no fim, ex.: "MARIA SILVA 14274").
+  // Só avisa quando o número do fim do nome não bate com o PCod da coluna.
   function limparNome(nome, pcod, avisos) {
     var original = String(nome || '').replace(/\s+/g, ' ').trim();
-    // remove o número (PCod) e a marca "M" que vêm coladas no fim do nome
-    var limpo = original.replace(/[\s,\-–]*\d{4,}\s*M?\s*$/i, '').replace(/[\s,\-–]+$/, '').trim();
     var m = original.match(/(\d{4,})\s*M?\s*$/i);
     if (m && String(m[1]) !== String(pcod)) {
-      avisos.push('PCod ' + pcod + ': o número no fim do nome era ' + m[1] + ' (usei o PCod da coluna).');
+      avisos.push('PCod ' + pcod + ': o número no fim do nome é ' + m[1] + ' (diferente do PCod) — mantive o nome como está.');
     }
-    return limpo || original;
+    return original;
   }
 
   function dataParaISO(txt, pcod, avisos) {
