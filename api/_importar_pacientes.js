@@ -14,6 +14,13 @@ const PARALELO = 10;
 // campo => tamanho máximo
 const CAMPOS = {
   Nome: 120,
+  Documento: 20,
+  Data_Cadastro: 40,
+  Email: 160,
+  Responsavel: 120,
+  Convenio: 60,
+  Sexo: 20,
+  Cidade: 80,
   Telefone: 30,
   Celular: 30,
   UF: 2,
@@ -66,6 +73,19 @@ function normalizar(reg) {
 
   if (dados.Data_Nascimento && !dataValida(dados.Data_Nascimento)) {
     delete dados.Data_Nascimento;
+  }
+
+  if (dados.Data_Cadastro) {
+    const t = Date.parse(dados.Data_Cadastro);
+    if (Number.isNaN(t) || t > Date.now() + 86400000 || t < Date.parse('1990-01-01')) {
+      delete dados.Data_Cadastro;
+    } else {
+      dados.Data_Cadastro = new Date(t).toISOString();
+    }
+  }
+
+  if (dados.Email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dados.Email)) {
+    delete dados.Email;
   }
 
   if (dados.Nome === NOME_RESERVA) delete dados.Nome;
@@ -147,19 +167,23 @@ export default async function importarCadastro(req, res) {
         continue;
       }
 
-      insercoes.push({ pcod, ...dados, Data_Cadastro: new Date().toISOString() });
+      insercoes.push({ pcod, ...dados, Data_Cadastro: dados.Data_Cadastro || new Date().toISOString() });
       continue;
     }
 
     // existente: só preenche o que está vazio (ou tudo, se "sobrescrever")
     const patch = {};
 
-    for (const [campo, valor] of Object.entries(dados)) {
-      const reservado = campo === 'Nome' && String(atual.Nome || '').trim() === NOME_RESERVA;
+    const linhaReservada = String(atual.Nome || '').trim() === NOME_RESERVA;
 
-      if (sobrescrever || reservado || vazio(atual[campo])) {
-        if (String(atual[campo] ?? '') !== valor) patch[campo] = valor;
-      }
+    for (const [campo, valor] of Object.entries(dados)) {
+      // a data de cadastro original nunca é sobrescrita (só completa vazio ou cadastro reservado)
+      const podeTrocar =
+        campo === 'Data_Cadastro'
+          ? linhaReservada || vazio(atual[campo])
+          : sobrescrever || linhaReservada || vazio(atual[campo]);
+
+      if (podeTrocar && String(atual[campo] ?? '') !== valor) patch[campo] = valor;
     }
 
     if (!Object.keys(patch).length) {
@@ -207,7 +231,7 @@ export default async function importarCadastro(req, res) {
 
   if (insercoes.length) {
     // chaves iguais em todas as linhas (exigência do insert em lote)
-    const chaves = ['pcod', 'Data_Cadastro', ...Object.keys(CAMPOS)];
+    const chaves = ['pcod', ...Object.keys(CAMPOS)];
     const linhas = insercoes.map(r => Object.fromEntries(chaves.map(k => [k, r[k] ?? null])));
 
     const ins = await sb('pacientes', 'POST', linhas, { Prefer: 'return=minimal' });
