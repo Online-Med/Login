@@ -239,16 +239,15 @@
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, ch =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
-  // O código já aparece na coluna "Cód."; tira o número do fim do nome só na tela
-  // (no banco o nome continua com o código). Mantém o "M" de menor, se houver.
-  const nomeExibicao = (c) => {
-    let n = String(c.paciente_nome || '');
-    const id = String(c.paciente_id || '');
-    if (id) {
-      n = n.replace(new RegExp('[\\s,\\-]*\\b' + id + '(\\s*M)?\\s*$', 'i'), (m, mm) => (mm ? ' M' : '')).trim();
+  const codigoPaciente = (c) => {
+    if (c && c.paciente_id !== null && c.paciente_id !== undefined && String(c.paciente_id).trim() !== '') {
+      return String(c.paciente_id).trim();
     }
-    return n;
+    const m = /\b(\d{1,8})(?:\s*M)?\s*$/i.exec(String(c?.paciente_nome || ''));
+    return m ? m[1] : '';
   };
+
+  const nomeExibicao = (c) => String(c?.paciente_nome || '').trim();
 
   const ordenarCronologico = (lista) => {
     return [...lista].sort((a, b) => {
@@ -270,7 +269,7 @@
         <td class="fw-semibold text-muted">${c.numeroOrdem}</td>
         <td>${fmtData(c.data_agenda)}</td>
         <td class="fw-bold">${esc(c.hora_agenda)}</td>
-        <td class="fw-semibold text-primary">${esc(c.paciente_id)}</td>
+        <td class="fw-semibold text-primary">${esc(codigoPaciente(c))}</td>
         <td>${esc(nomeExibicao(c))}</td>
         <td>${esc(mapaMedicos[c.id_profissional] || c.id_profissional)}</td>
         <td>${esc(c.convenio)}</td>
@@ -414,17 +413,16 @@
         numeroOrdem: idx + 1
       }));
 
-      // Exibição: data da mais recente para a mais antiga, e dentro do dia a hora crescente
       consultasCache = [...cronologica].sort((a, b) => {
         const da = String(a.data_agenda || '');
         const db = String(b.data_agenda || '');
-        if (da !== db) return db.localeCompare(da);            // data DESC
+        if (da !== db) return db.localeCompare(da);
 
         const ha = normalizarHora(a.hora_agenda);
         const hb = normalizarHora(b.hora_agenda);
-        if (ha !== hb) return ha.localeCompare(hb);            // hora ASC
+        if (ha !== hb) return ha.localeCompare(hb);
 
-        return (Number(a.id) || 0) - (Number(b.id) || 0);      // desempate
+        return (Number(a.id) || 0) - (Number(b.id) || 0);
       });
       document.getElementById('totalConsultas').textContent = `${consultasCache.length} registro(s)`;
 
