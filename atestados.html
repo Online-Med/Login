@@ -515,11 +515,16 @@ async function atestInit() {
       sel.appendChild(o);
     });
     // Se veio de atendimento, pré-seleciona
+    // Se veio de atendimento, pré-seleciona; senão, usa o profissional 1 por padrão
     var agData = window._atendimentoAgendaData;
     if(agData && agData.id_profissional) {
       sel.value = agData.id_profissional;
       await atestCarregarProf();
+    } else if (sel.querySelector('option[value="1"]')) {
+      sel.value = '1';
+      await atestCarregarProf();
     }
+
   } catch(e){ console.error(e); }
   _renderTabs();
 }
