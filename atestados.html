@@ -224,13 +224,16 @@
 <div class="row g-3">
   <h5> </h5>
   </div>
-<div id="atestToolbar">
-  <h5><i class="bi bi-backspace-reverse"></i> SELECIONE O TIPO DE ATESTADO:</h5>
+<div id="atestToolbar" class="d-flex align-items-center flex-wrap gap-1 mt-2">
+  <h5 class="mb-0">
+    <i class="bi bi-check2-square text-primary"></i> SELECIONE O TIPO DE ATESTADO:
+    <span class="atest-obrigatorio-badge">OBRIGATÓRIO</span>
+  </h5>
 </div>
 
+<!-- Caixinhas de tipo de atestado -->
+<div class="atest-tab-bar atest-pendente-alerta" id="atestTabBar"></div>
 
-  <!-- Tabs de tipo de atestado -->
-  <div class="d-flex border-bottom mb-3 overflow-auto" id="atestTabBar" style="gap:2px"></div>
 
   <div class="row g-3">
 
@@ -545,30 +548,38 @@ window.atestCarregarProf = async function() {
 };
 
 // ── Tabs ──────────────────────────────────────────────────────
-function _renderTabs() {
+
+
+
+  function _renderTabs() {
   var bar = document.getElementById('atestTabBar');
-  bar.innerHTML = TIPOS.map(function(t){
-    return '<button class="atest-tab-btn" data-tid="'+t.id+'" '
-      +'style="border-bottom-color:transparent" '
-      +'onclick="atestSelecionarTipo(\''+t.id+'\')">'
-      +'<span style="color:'+t.cor+'">●</span> '+esc(t.label)
-      +'</button>';
+  if (!bar) return;
+  bar.innerHTML = TIPOS.map(function(t) {
+    return '<button type="button" class="atest-tab-btn" data-tid="' + t.id + '" '
+      + 'style="--cor-tipo:' + t.cor + '" '
+      + 'onclick="atestSelecionarTipo(\'' + t.id + '\')">'
+      + '<span class="atest-ponto"></span>'
+      + '<span>' + esc(t.label) + '</span>'
+      + '<i class="bi bi-check-lg atest-check"></i>'
+      + '</button>';
   }).join('');
 }
 
 window.atestSelecionarTipo = function(tid) {
-  AT.tipoAtual = TIPOS.find(function(t){ return t.id === tid; }) || null;
-  document.querySelectorAll('.atest-tab-btn').forEach(function(btn){
-    var ativo = btn.dataset.tid === tid;
-    btn.classList.toggle('active', ativo);
-    if(ativo) btn.style.borderBottomColor = AT.tipoAtual.cor;
-    else btn.style.borderBottomColor = 'transparent';
+  AT.tipoAtual = TIPOS.find(function(t) { return t.id === tid; }) || null;
+  var bar = document.getElementById('atestTabBar');
+  if (bar) {
+    bar.classList.toggle('atest-pendente-alerta', !AT.tipoAtual);
+  }
+  document.querySelectorAll('.atest-tab-btn').forEach(function(btn) {
+    btn.classList.toggle('active', btn.dataset.tid === tid);
   });
-  if(AT.tipoAtual) {
+  if (AT.tipoAtual) {
     document.getElementById('atestCamposTitulo').textContent = AT.tipoAtual.label;
     _renderCampos(AT.tipoAtual);
   }
 };
+
 
 // ── Campos dinâmicos ──────────────────────────────────────────
 function _renderCampos(tipo) {
