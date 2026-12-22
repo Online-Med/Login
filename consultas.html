@@ -394,7 +394,7 @@ consultasCache = [...cronologica].sort((a, b) => {
           <td class="fw-semibold text-muted">${c.numeroOrdem}</td>
           <td>${fmtData(c.data_agenda)}</td>
           <td>${c.hora_agenda || ''}</td>
-          <td>${c.paciente_nome || ''} ${c.paciente_id ? `<small class="text-muted">(#${c.paciente_id})</small>` : ''}</td>
+          <td>${c.paciente_nome || ''}</td>
           <td>${mapaMedicos[c.id_profissional] || c.id_profissional || ''}</td>
           <td>${c.convenio || ''}</td>
           <td>${c.tipo || ''}</td>
