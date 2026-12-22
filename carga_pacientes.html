@@ -17,8 +17,9 @@
       <div class="card-body">
         <div class="alert alert-info small mb-3">
           <i class="bi bi-info-circle"></i>
-          Colunas aceitas: <strong>PCod, Nome, Telefone, Estado, CEP, DATA NASC., Endereço, Bairro, Cellular</strong>.
-          O paciente é localizado pelo <strong>PCod</strong>.
+          Colunas aceitas (qualquer ordem): <strong>pcod, Nome, Documento, Data_Cadastro, Data_Nascimento, Email,
+          Telefone, Celular, Responsavel, Convenio, Sexo, Cidade, UF, Bairro, Endereco, Numero, Complemento, CEP</strong>.
+          O paciente é localizado pelo <strong>pcod</strong>. Arquivo CSV (separador ; , ou tabulação).
         </div>
 
         <div class="mb-3">
@@ -52,7 +53,7 @@
           <div class="table-responsive" style="max-height: 300px; overflow-y: auto;">
             <table class="table table-sm table-hover small">
               <thead class="table-light sticky-top">
-                <tr><th>PCOD</th><th>Nome</th><th>Nasc.</th><th>Celular</th><th>CEP</th><th>Endereço</th></tr>
+                <tr><th>PCOD</th><th>Nome</th><th>Documento</th><th>Nasc.</th><th>Celular</th><th>Convênio</th><th>Endereço</th></tr>
               </thead>
               <tbody id="cpPreviewCorpo"></tbody>
             </table>
@@ -206,6 +207,15 @@
     nome: 'nome',
     telefone: 'telefone', fone: 'telefone',
     celular: 'celular', cellular: 'celular',
+    documento: 'documento', cpf: 'documento',
+    datacadastro: 'cadastro', cadastro: 'cadastro',
+    email: 'email',
+    responsavel: 'responsavel',
+    convenio: 'convenio',
+    sexo: 'sexo',
+    cidade: 'cidade', municipio: 'cidade',
+    numero: 'numero', num: 'numero',
+    complemento: 'complemento',
     estado: 'uf', uf: 'uf',
     cep: 'cep',
     datanasc: 'nasc', datanascimento: 'nasc', nascimento: 'nasc', dtnasc: 'nasc',
@@ -238,6 +248,38 @@
     }
     if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
     avisos.push('PCod ' + pcod + ': data de nascimento inválida ("' + t + '") — ficou em branco.');
+    return '';
+  }
+
+  // dd/mm/aaaa [hh:mm[:ss]]  ou  aaaa-mm-dd[Thh:mm...]  ->  ISO completo (como o sistema grava)
+  function cadastroParaISO(txt, pcod, avisos) {
+    var t = String(txt || '').trim();
+    if (!t) return '';
+
+    var a, mes, d, h = 0, mi = 0, se = 0, m;
+
+    if ((m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/))) {
+      d = +m[1]; mes = +m[2]; a = +m[3]; h = +(m[4] || 0); mi = +(m[5] || 0); se = +(m[6] || 0);
+    } else if ((m = t.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/))) {
+      a = +m[1]; mes = +m[2]; d = +m[3]; h = +(m[4] || 0); mi = +(m[5] || 0); se = +(m[6] || 0);
+    }
+
+    if (a) {
+      var dt = new Date(a, mes - 1, d, h, mi, se);
+      if (dt.getFullYear() === a && dt.getMonth() === mes - 1 && dt.getDate() === d && a >= 1990) {
+        return dt.toISOString();
+      }
+    }
+
+    avisos.push('PCod ' + pcod + ': data de cadastro inválida ("' + t + '") — será usada a data de hoje.');
+    return '';
+  }
+
+  function validarEmail(txt, pcod, avisos) {
+    var t = String(txt || '').trim().toLowerCase();
+    if (!t) return '';
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)) return t;
+    avisos.push('PCod ' + pcod + ': e-mail inválido ("' + t + '") — ficou em branco.');
     return '';
   }
 
@@ -293,12 +335,25 @@
       }
       vistos[pcod] = true;
 
-      var end = separarEndereco(val(l, 'endereco'), pcod, avisos);
+      var end;
+      if (mapa.numero !== undefined || mapa.complemento !== undefined) {
+        // a planilha já traz número/complemento separados: usa como está
+        end = { endereco: val(l, 'endereco'), numero: val(l, 'numero'), complemento: val(l, 'complemento') };
+      } else {
+        end = separarEndereco(val(l, 'endereco'), pcod, avisos);
+      }
       var uf = val(l, 'uf').toUpperCase();
 
       saida.push({
         pcod: +pcod,
         Nome: limparNome(val(l, 'nome'), pcod, avisos),
+        Documento: val(l, 'documento'),
+        Data_Cadastro: cadastroParaISO(val(l, 'cadastro'), pcod, avisos),
+        Email: validarEmail(val(l, 'email'), pcod, avisos),
+        Responsavel: val(l, 'responsavel'),
+        Convenio: val(l, 'convenio'),
+        Sexo: val(l, 'sexo'),
+        Cidade: val(l, 'cidade'),
         Telefone: val(l, 'telefone'),
         Celular: val(l, 'celular'),
         UF: /^[A-Z]{2}$/.test(uf) ? uf : '',
@@ -334,9 +389,10 @@
       var tr = document.createElement('tr');
       celula(tr, r.pcod);
       celula(tr, r.Nome);
+      celula(tr, r.Documento);
       celula(tr, dataBR(r.Data_Nascimento));
       celula(tr, r.Celular);
-      celula(tr, r.CEP);
+      celula(tr, r.Convenio);
       celula(tr, [r.Endereco, r.Numero, r.Complemento].filter(Boolean).join(' | '));
       corpo.appendChild(tr);
     });
@@ -344,7 +400,7 @@
     if (registros.length > 10) {
       var tr = document.createElement('tr');
       var td = document.createElement('td');
-      td.colSpan = 6;
+      td.colSpan = 7;
       td.className = 'text-center text-muted';
       td.textContent = '... e mais ' + (registros.length - 10) + ' registros';
       tr.appendChild(td);
