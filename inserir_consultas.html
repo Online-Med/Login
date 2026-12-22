@@ -199,6 +199,7 @@
   selMed.addEventListener('change', atualizarHoraPadrao);
 
   let timerBusca;
+  let controllerBusca = null;
   const inputBusca = document.getElementById('busca_paciente');
   const listaPac = document.getElementById('lista_pacientes');
 
@@ -207,20 +208,37 @@
     document.getElementById('paciente_nome').value = inputBusca.value.trim();
 
     clearTimeout(timerBusca);
+    if (controllerBusca) {
+      controllerBusca.abort();
+      controllerBusca = null;
+    }
+
     const termo = inputBusca.value.trim();
-    if (!termo || (!/^\d+$/.test(termo) && termo.length < 3)) {
+    const ehCodigo = /^\d+$/.test(termo);
+    if (!termo || (!ehCodigo && termo.length < 2)) {
       listaPac.innerHTML = '';
       return;
     }
 
     timerBusca = setTimeout(async () => {
+      controllerBusca = new AbortController();
       try {
-        const res = await apiFetch(`/api/pacientes?nome=${encodeURIComponent(termo)}`);
+        const resp = await fetch(
+          `/api/pacientes?autocomplete=1&nome=${encodeURIComponent(termo)}`,
+          { credentials: 'include', signal: controllerBusca.signal }
+        );
+        const res = await resp.json().catch(() => ({}));
+        if (!resp.ok || res.sucesso === false) {
+          listaPac.innerHTML = '';
+          return;
+        }
+
         const pacientes = res.dados || [];
         if (!pacientes.length) {
           listaPac.innerHTML = '';
           return;
         }
+
         listaPac.innerHTML = pacientes.map(p => `
           <button type="button" class="list-group-item list-group-item-action"
             data-id="${p.pcod}"
@@ -241,10 +259,12 @@
             listaPac.innerHTML = '';
           });
         });
-      } catch (_) {
-        listaPac.innerHTML = '';
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          listaPac.innerHTML = '';
+        }
       }
-    }, 400);
+    }, ehCodigo ? 150 : 220);
   });
 
   document.addEventListener('click', (e) => {
