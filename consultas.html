@@ -112,23 +112,23 @@
     <div class="card-body p-0">
       <div class="table-responsive">
         <table class="table table-hover table-striped mb-0 align-middle tabela-cons">
-  <thead class="table-light">
-    <tr>
-      <th style="width: 4%;">#</th>
-      <th style="width: 9%;">Data</th>
-      <th style="width: 6%;">Hora</th>
-      <th style="width: 6%;">Cód.</th>
-      <th style="width: 23%;">Paciente</th>
-      <th style="width: 14%;">Médico</th>
-      <th style="width: 11%;">Convênio</th>
-      <th style="width: 8%;">Tipo</th>
-      <th style="width: 9%;">Status</th>
-      <th style="width: 6%;">Obs.</th>
-      <th class="text-end no-print" style="width: 4%;">Ações</th>
-    </tr>
-  </thead>
+          <thead class="table-light">
+            <tr>
+              <th style="width: 4%;">#</th>
+              <th style="width: 9%;">Data</th>
+              <th style="width: 6%;">Hora</th>
+              <th style="width: 6%;">Cód.</th>
+              <th style="width: 20%;">Paciente</th>
+              <th style="width: 14%;">Médico</th>
+              <th style="width: 10%;">Convênio</th>
+              <th style="width: 8%;">Tipo</th>
+              <th style="width: 9%;">Status</th>
+              <th style="width: 6%;">Obs.</th>
+              <th class="text-end no-print" style="width: 8%;">Ações</th>
+            </tr>
+          </thead>
           <tbody id="tbodyConsultas">
-            <tr><td colspan="10" class="text-center py-4 text-muted">Carregando...</td></tr>
+            <tr><td colspan="11" class="text-center py-4 text-muted">Carregando...</td></tr>
           </tbody>
         </table>
       </div>
@@ -176,6 +176,7 @@
             <select id="ed_tipo" class="form-select">
               <option value="CONSULTA">CONSULTA</option>
               <option value="RETORNO">RETORNO</option>
+              <option value="1 CONSULTA">1ª CONSULTA</option>
               <option value="EXAME">EXAME</option>
               <option value="PROCEDIMENTO">PROCEDIMENTO</option>
             </select>
@@ -236,18 +237,18 @@
   };
 
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, ch =>
-  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
-// O código já aparece na coluna "Cód."; tira o número do fim do nome só na tela
-// (no banco o nome continua com o código). Mantém o "M" de menor, se houver.
-const nomeExibicao = (c) => {
-  let n = String(c.paciente_nome || '');
-  const id = String(c.paciente_id || '');
-  if (id) {
-    n = n.replace(new RegExp('[\\s,\\-]*\\b' + id + '(\\s*M)?\\s*$', 'i'), (m, mm) => (mm ? ' M' : '')).trim();
-  }
-  return n;
-};
+  // O código já aparece na coluna "Cód."; tira o número do fim do nome só na tela
+  // (no banco o nome continua com o código). Mantém o "M" de menor, se houver.
+  const nomeExibicao = (c) => {
+    let n = String(c.paciente_nome || '');
+    const id = String(c.paciente_id || '');
+    if (id) {
+      n = n.replace(new RegExp('[\\s,\\-]*\\b' + id + '(\\s*M)?\\s*$', 'i'), (m, mm) => (mm ? ' M' : '')).trim();
+    }
+    return n;
+  };
 
   const ordenarCronologico = (lista) => {
     return [...lista].sort((a, b) => {
@@ -261,6 +262,31 @@ const nomeExibicao = (c) => {
 
       return (Number(a.id) || 0) - (Number(b.id) || 0);
     });
+  };
+
+  const renderizarLinhas = (tbody) => {
+    tbody.innerHTML = consultasCache.map(c => `
+      <tr>
+        <td class="fw-semibold text-muted">${c.numeroOrdem}</td>
+        <td>${fmtData(c.data_agenda)}</td>
+        <td class="fw-bold">${esc(c.hora_agenda)}</td>
+        <td class="fw-semibold text-primary">${esc(c.paciente_id)}</td>
+        <td>${esc(nomeExibicao(c))}</td>
+        <td>${esc(mapaMedicos[c.id_profissional] || c.id_profissional)}</td>
+        <td>${esc(c.convenio)}</td>
+        <td>${esc(c.tipo)}</td>
+        <td><span class="badge bg-secondary">${esc(c.status)}</span></td>
+        <td class="text-truncate" style="max-width: 150px;" title="${esc(c.observacao)}">${esc(c.observacao)}</td>
+        <td class="text-end no-print text-nowrap">
+          <button type="button" class="btn btn-sm btn-outline-primary btn-editar-cons me-1" data-id="${c.id}" title="Editar">
+            <i class="bi bi-pencil"></i>
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-danger btn-excluir-cons" data-id="${c.id}" title="Excluir">
+            <i class="bi bi-trash"></i>
+          </button>
+        </td>
+      </tr>
+    `).join('');
   };
 
   async function apiFetch(url, options = {}) {
@@ -362,25 +388,7 @@ const nomeExibicao = (c) => {
 
   async function carregarConsultas() {
     const tbody = document.getElementById('tbodyConsultas');
-    tbody.innerHTML = consultasCache.map(c => `
-  <tr>
-    <td class="fw-semibold text-muted">${c.numeroOrdem}</td>
-    <td>${fmtData(c.data_agenda)}</td>
-    <td class="fw-bold">${esc(c.hora_agenda)}</td>
-    <td class="fw-semibold text-primary">${esc(c.paciente_id)}</td>
-    <td>${esc(nomeExibicao(c))}</td>
-    <td>${esc(mapaMedicos[c.id_profissional] || c.id_profissional)}</td>
-    <td>${esc(c.convenio)}</td>
-    <td>${esc(c.tipo)}</td>
-    <td><span class="badge bg-secondary">${esc(c.status)}</span></td>
-    <td class="text-truncate" style="max-width: 150px;" title="${esc(c.observacao)}">${esc(c.observacao)}</td>
-    <td class="text-end no-print">
-      <button type="button" class="btn btn-sm btn-outline-primary btn-editar-cons" data-id="${c.id}" title="Editar">
-        <i class="bi bi-pencil"></i>
-      </button>
-    </td>
-  </tr>
-`).join('');
+    tbody.innerHTML = '<tr><td colspan="11" class="text-center py-4 text-muted">Carregando...</td></tr>';
 
     const params = new URLSearchParams();
     params.set('action', 'consultas_lista');
@@ -407,43 +415,25 @@ const nomeExibicao = (c) => {
       }));
 
       // Exibição: data da mais recente para a mais antiga, e dentro do dia a hora crescente
-consultasCache = [...cronologica].sort((a, b) => {
-  const da = String(a.data_agenda || '');
-  const db = String(b.data_agenda || '');
-  if (da !== db) return db.localeCompare(da);            // data DESC
+      consultasCache = [...cronologica].sort((a, b) => {
+        const da = String(a.data_agenda || '');
+        const db = String(b.data_agenda || '');
+        if (da !== db) return db.localeCompare(da);            // data DESC
 
-  const ha = normalizarHora(a.hora_agenda);
-  const hb = normalizarHora(b.hora_agenda);
-  if (ha !== hb) return ha.localeCompare(hb);            // hora ASC
+        const ha = normalizarHora(a.hora_agenda);
+        const hb = normalizarHora(b.hora_agenda);
+        if (ha !== hb) return ha.localeCompare(hb);            // hora ASC
 
-  return (Number(a.id) || 0) - (Number(b.id) || 0);      // desempate
-});
+        return (Number(a.id) || 0) - (Number(b.id) || 0);      // desempate
+      });
       document.getElementById('totalConsultas').textContent = `${consultasCache.length} registro(s)`;
 
       if (!consultasCache.length) {
-        tbody.innerHTML = '<tr><td colspan="10" class="text-center py-4 text-muted">Nenhuma consulta encontrada.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="11" class="text-center py-4 text-muted">Nenhuma consulta encontrada.</td></tr>';
         return;
       }
 
-tbody.innerHTML = consultasCache.map(c => `
-  <tr>
-    <td class="fw-semibold text-muted">${c.numeroOrdem}</td>
-    <td>${fmtData(c.data_agenda)}</td>
-    <td class="fw-bold">${esc(c.hora_agenda)}</td>
-    <td class="fw-semibold text-primary">${esc(c.paciente_id)}</td>
-    <td>${esc(nomeExibicao(c))}</td>
-    <td>${esc(mapaMedicos[c.id_profissional] || c.id_profissional)}</td>
-    <td>${esc(c.convenio)}</td>
-    <td>${esc(c.tipo)}</td>
-    <td><span class="badge bg-secondary">${esc(c.status)}</span></td>
-    <td class="text-truncate" style="max-width: 150px;" title="${esc(c.observacao)}">${esc(c.observacao)}</td>
-    <td class="text-end no-print">
-      <button type="button" class="btn btn-sm btn-outline-primary btn-editar-cons" data-id="${c.id}" title="Editar">
-        <i class="bi bi-pencil"></i>
-      </button>
-    </td>
-  </tr>
-`).join('');
+      renderizarLinhas(tbody);
 
       tbody.querySelectorAll('.btn-editar-cons').forEach(btn => {
         btn.addEventListener('click', () => abrirEdicao(Number(btn.dataset.id)));
@@ -453,7 +443,7 @@ tbody.innerHTML = consultasCache.map(c => `
         btn.addEventListener('click', () => excluirConsulta(Number(btn.dataset.id)));
       });
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="10" class="text-danger text-center py-3">Erro ao carregar: ${err.message}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="11" class="text-danger text-center py-3">Erro ao carregar: ${err.message}</td></tr>`;
     }
   }
 
