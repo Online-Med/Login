@@ -157,7 +157,6 @@ export default async function handler(req, res) {
 
       const acaoPost = String(query.action || body.action || '');
 
-      // --- CRIAR CONSULTA NA AGENDA ---
       if (acaoPost === 'consultas_criar') {
         const idProfissional = idValido(body.id_profissional);
         const dataAgenda = String(body.data_agenda || '').trim();
@@ -193,7 +192,6 @@ export default async function handler(req, res) {
         return res.status(200).json({ sucesso: true, id: criado?.id, dados: criado });
       }
 
-      // --- ROTA ORIGINAL DE ATENDIMENTO (COM MAX(agenda_id) + 1 QUANDO NÃO INFORMADO) ---
       CAMPOS_PROIBIDOS.forEach(c => delete body[c]);
 
       const agendaIdFinal = idValido(body.agenda_id) || (await proximoAgendaId());
@@ -260,6 +258,14 @@ export default async function handler(req, res) {
     if (method === 'DELETE') {
       const id = idValido(query.id);
       if (!id) return falha(res, 400, 'id obrigatório.');
+
+      // Exclusão de consulta da tabela agenda
+      if (String(query.action || '') === 'consultas_excluir') {
+        const delAgenda = await sb(`agenda?id=eq.${id}`, 'DELETE', null, { Prefer: 'return=minimal' });
+        return delAgenda.ok
+          ? res.status(200).json({ sucesso: true })
+          : falha(res, 502, 'Não foi possível excluir a consulta.');
+      }
 
       const atual = await sb(`atendimentos?id=eq.${id}&select=status&limit=1`);
       if (!atual.ok) return falha(res, 502, 'Erro ao consultar o atendimento.');
