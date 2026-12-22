@@ -855,16 +855,16 @@ function _renderCard(ag) {
     ?'<span class="obs-icon" title="'+esc((ag.observacao||'').trim())+'" data-bs-toggle="tooltip" data-bs-placement="top"><i class="bi bi-chat-left-text-fill"></i></span>'
     :'';
 
-  // Botão WhatsApp — ícone apenas
+  // Botão WhatsApp: reutiliza a aba aberta pelo Online-Med.
   var tel=(ag.telefone_whatsapp||'').replace(/\D/g,'');
   var btnWpp='';
   if(tel){
-    var msg=encodeURIComponent('Olá '+esc(ag.paciente_nome||'')+', sua consulta está agendada para '+brDate(ag.data_agenda)+' às '+ag.hora_agenda+'. Por favor, confirme seu comparecimento. Obrigado!');
-    btnWpp='<a href="https://wa.me/55'+tel+'?text='+msg+'" target="_blank" class="btn btn-success btn-act px-2" onclick="event.stopPropagation()" title="Enviar WhatsApp"><i class="bi bi-whatsapp"></i></a>';
+    btnWpp='<button type="button" class="btn btn-success btn-act px-2" '
+      +'onclick="event.stopPropagation();window._AG.abrirWhatsApp('+Number(ag.id)+')" '
+      +'title="Preparar confirmação no WhatsApp"><i class="bi bi-whatsapp"></i></button>';
   } else {
-    btnWpp='<button class="btn btn-outline-secondary btn-act px-2 usado" title="Sem celular"><i class="bi bi-whatsapp"></i></button>';
+    btnWpp='<button type="button" class="btn btn-outline-secondary btn-act px-2 usado" title="Sem celular"><i class="bi bi-whatsapp"></i></button>';
   }
-
   // Botão Chegada
   var chegadaUsado=!!ag.hora_chegada;
   var btnChegada='<button class="btn btn-outline-info btn-act'+(chegadaUsado?' usado':'')+'" '
@@ -923,6 +923,33 @@ function _renderBloq(b) {
     +'</div>';
 }
 
+// WhatsApp: reaproveita a aba criada no primeiro clique.
+AG.abrirWhatsApp = function(id) {
+  var ag = AG.dados.find(function(item){ return Number(item.id) === Number(id); });
+  if (!ag) return;
+  var tel = String(ag.telefone_whatsapp || '').replace(/\D/g, '');
+  if (!tel) { alert('Esta paciente não possui WhatsApp cadastrado.'); return; }
+  if (!tel.startsWith('55') || tel.length <= 11) tel = '55' + tel;
+  var texto = 'Olá ' + (ag.paciente_nome || '')
+    + ', sua consulta está agendada para ' + brDate(ag.data_agenda)
+    + ' às ' + (ag.hora_agenda || '')
+    + '. Por favor, confirme seu comparecimento. Obrigado!';
+  var url = 'https://wa.me/' + tel + '?text=' + encodeURIComponent(texto);
+  try {
+    if (AG.janelaWhatsapp && !AG.janelaWhatsapp.closed) {
+      AG.janelaWhatsapp.location.replace(url);
+      AG.janelaWhatsapp.focus();
+      return;
+    }
+  } catch (e) {}
+  AG.janelaWhatsapp = window.open(url, 'onlinemed_whatsapp');
+  if (!AG.janelaWhatsapp) {
+    alert('Permita a abertura da aba do WhatsApp neste navegador.');
+    return;
+  }
+  try { AG.janelaWhatsapp.opener = null; } catch (e) {}
+  AG.janelaWhatsapp.focus();
+};
 // ── Drag & Drop ──────────────────────────────────────────────────
 AG.onDragStart = function(e, id) {
   AG.dragId = id; e.dataTransfer.effectAllowed='move';
