@@ -370,7 +370,18 @@
         numeroOrdem: idx + 1
       }));
 
-      consultasCache = [...cronologica].reverse();
+      // Exibição: data da mais recente para a mais antiga, e dentro do dia a hora crescente
+consultasCache = [...cronologica].sort((a, b) => {
+  const da = String(a.data_agenda || '');
+  const db = String(b.data_agenda || '');
+  if (da !== db) return db.localeCompare(da);            // data DESC
+
+  const ha = normalizarHora(a.hora_agenda);
+  const hb = normalizarHora(b.hora_agenda);
+  if (ha !== hb) return ha.localeCompare(hb);            // hora ASC
+
+  return (Number(a.id) || 0) - (Number(b.id) || 0);      // desempate
+});
       document.getElementById('totalConsultas').textContent = `${consultasCache.length} registro(s)`;
 
       if (!consultasCache.length) {
