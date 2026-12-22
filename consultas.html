@@ -7,6 +7,9 @@
     body * {
       visibility: hidden;
     }
+    #areaImpressao .tabela-cons { font-size: .8rem; }
+    #areaImpressao .tabela-cons th,
+    #areaImpressao .tabela-cons td { padding: .35rem .5rem; }
     #areaImpressao,
     #areaImpressao * {
       visibility: visible;
@@ -108,21 +111,22 @@
     </div>
     <div class="card-body p-0">
       <div class="table-responsive">
-        <table class="table table-hover table-striped mb-0 align-middle">
-          <thead class="table-light">
-            <tr>
-              <th style="width: 5%;">#</th>
-              <th style="width: 11%;">Data</th>
-              <th style="width: 7%;">Hora</th>
-              <th style="width: 22%;">Paciente</th>
-              <th style="width: 16%;">Médico</th>
-              <th style="width: 12%;">Convênio</th>
-              <th style="width: 9%;">Tipo</th>
-              <th style="width: 11%;">Status</th>
-              <th style="width: 8%;">Obs.</th>
-              <th class="text-end no-print" style="width: 9%;">Ações</th>
-            </tr>
-          </thead>
+        <table class="table table-hover table-striped mb-0 align-middle tabela-cons">
+  <thead class="table-light">
+    <tr>
+      <th style="width: 4%;">#</th>
+      <th style="width: 9%;">Data</th>
+      <th style="width: 6%;">Hora</th>
+      <th style="width: 6%;">Cód.</th>
+      <th style="width: 23%;">Paciente</th>
+      <th style="width: 14%;">Médico</th>
+      <th style="width: 11%;">Convênio</th>
+      <th style="width: 8%;">Tipo</th>
+      <th style="width: 9%;">Status</th>
+      <th style="width: 6%;">Obs.</th>
+      <th class="text-end no-print" style="width: 4%;">Ações</th>
+    </tr>
+  </thead>
           <tbody id="tbodyConsultas">
             <tr><td colspan="10" class="text-center py-4 text-muted">Carregando...</td></tr>
           </tbody>
@@ -230,6 +234,20 @@
     if (!m) return '00:00';
     return `${m[1].padStart(2, '0')}:${m[2]}`;
   };
+
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, ch =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+// O código já aparece na coluna "Cód."; tira o número do fim do nome só na tela
+// (no banco o nome continua com o código). Mantém o "M" de menor, se houver.
+const nomeExibicao = (c) => {
+  let n = String(c.paciente_nome || '');
+  const id = String(c.paciente_id || '');
+  if (id) {
+    n = n.replace(new RegExp('[\\s,\\-]*\\b' + id + '(\\s*M)?\\s*$', 'i'), (m, mm) => (mm ? ' M' : '')).trim();
+  }
+  return n;
+};
 
   const ordenarCronologico = (lista) => {
     return [...lista].sort((a, b) => {
@@ -344,7 +362,25 @@
 
   async function carregarConsultas() {
     const tbody = document.getElementById('tbodyConsultas');
-    tbody.innerHTML = '<tr><td colspan="10" class="text-center py-4 text-muted">Carregando...</td></tr>';
+    tbody.innerHTML = consultasCache.map(c => `
+  <tr>
+    <td class="fw-semibold text-muted">${c.numeroOrdem}</td>
+    <td>${fmtData(c.data_agenda)}</td>
+    <td class="fw-bold">${esc(c.hora_agenda)}</td>
+    <td class="fw-semibold text-primary">${esc(c.paciente_id)}</td>
+    <td>${esc(nomeExibicao(c))}</td>
+    <td>${esc(mapaMedicos[c.id_profissional] || c.id_profissional)}</td>
+    <td>${esc(c.convenio)}</td>
+    <td>${esc(c.tipo)}</td>
+    <td><span class="badge bg-secondary">${esc(c.status)}</span></td>
+    <td class="text-truncate" style="max-width: 150px;" title="${esc(c.observacao)}">${esc(c.observacao)}</td>
+    <td class="text-end no-print">
+      <button type="button" class="btn btn-sm btn-outline-primary btn-editar-cons" data-id="${c.id}" title="Editar">
+        <i class="bi bi-pencil"></i>
+      </button>
+    </td>
+  </tr>
+`).join('');
 
     const params = new URLSearchParams();
     params.set('action', 'consultas_lista');
