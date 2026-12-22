@@ -1,229 +1,328 @@
 <!-- atestados.html — Emissão de Atestados Médicos -->
 <style>
-
   /* ── Titulo ──────────────────────────────────────────────────── */
-#atestTitulo {
-    margin-top: 3px;     /* Espaço em relação ao topo */
-    margin-bottom: 10px; /* Espaço generoso em relação à toolbar */
+  #atestTitulo {
+    margin-top: 3px;
+    margin-bottom: 10px;
     display: block;
-    border-left: 5px solid #0d6efd; /* Uma barra vertical grossa à esquerda */
-    padding-left: 8px;             /* Espaço entre a barra e o texto */
-}
+    border-left: 5px solid #0d6efd;
+    padding-left: 8px;
+  }
 
-#atestCamposTitulo1 {
-    font-size: 2.0rem;          /* Tamanho bem maior (estilo H1) */
-    font-weight: 900;           /* Peso máximo para o negrito */
-    color: #212529;             /* Cor quase preta para contraste máximo */
-    letter-spacing: -1px;       /* Letras levemente juntas (estilo design moderno) */
+  #atestCamposTitulo1 {
+    font-size: 2.0rem;
+    font-weight: 900;
+    color: #212529;
+    letter-spacing: -1px;
     text-transform: uppercase;
     line-height: 1;
     display: inline-block;
-}
+  }
 
-/* Opcional: Se quiser que a primeira letra ou um ícone tenha a cor azul */
-#atestCamposTitulo1::first-letter {
+  #atestCamposTitulo1::first-letter {
     color: #0d6efd;
-}
+  }
 
-  
-/* ── Toolbar ──────────────────────────────────────────────────── */
-#atestProf {
-    font-size: 1.1rem !important;  /* Texto maior */
-    padding: 10px 15px !important; /* Mais preenchimento interno */
-    height: auto !important;       /* Garante que a altura acompanhe o padding */
-    max-width: 350px !important;   /* Aumentei a largura máxima de 220px para 350px */
+  /* ── Toolbar ──────────────────────────────────────────────────── */
+  #atestProf {
+    font-size: 1.1rem !important;
+    padding: 10px 15px !important;
+    height: auto !important;
+    max-width: 350px !important;
     cursor: pointer;
-}
+  }
 
-/* Deixa o label (SELECIONE O PROFISSIONAL) maior para acompanhar */
-#atestToolbar h5 {
+  #atestToolbar h5 {
     font-size: 1.2rem !important;
     font-weight: 700;
-}
+  }
 
-  
+  /* ── Seleção de tipo de atestado (caixinhas clicáveis) ──────── */
+  .atest-obrigatorio-badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    background: #fff3cd;
+    color: #856404;
+    border: 1px solid #ffe69c;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-left: 8px;
+    vertical-align: middle;
+  }
 
-/* ── Tabs de tipo ─────────────────────────────────────────────── */
-.atest-tab-btn {
-  padding:7px 14px; font-size:.8rem; border:none; background:none;
-  color:#6c757d; border-bottom:3px solid transparent; cursor:pointer;
-  white-space:nowrap; transition:all .15s; font-weight:500;
-}
-.atest-tab-btn.active {
-  color:#0d6efd; border-bottom-color:#0d6efd; background:#f0f4ff;
-  border-radius:6px 6px 0 0;
-}
-.atest-tab-btn:hover:not(.active) { color:#495057; background:#f8f9fa; }
+  .atest-tab-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px;
+    background: #f8f9fa;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    margin-bottom: 14px;
+  }
 
-/* ── Autocomplete paciente ────────────────────────────────────── */
-.at-pac-drop {
-  position:absolute; z-index:1080; background:#fff;
-  border:1px solid #dee2e6; border-radius:8px;
-  box-shadow:0 4px 16px rgba(0,0,0,.12);
-  max-height:220px; overflow-y:auto; min-width:320px; left:0; top:100%;
-}
-.at-pac-drop .dd-item {
-  padding:8px 12px; cursor:pointer; font-size:.8rem; border-bottom:1px solid #f5f5f5;
-}
-.at-pac-drop .dd-item:hover { background:#f0f4ff; }
-.at-pac-drop .dd-item:last-child { border-bottom:none; }
-.at-pac-drop .dd-nome { font-weight:600; }
-.at-pac-drop .dd-sub  { font-size:.72rem; color:#6c757d; }
-.at-pac-wrap { position:relative; }
+  .atest-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 14px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #343a40;
+    background: #ffffff;
+    border: 1.5px solid #ced4da;
+    border-radius: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    transition: all 0.15s ease;
+  }
 
-/* ── Preview do atestado ──────────────────────────────────────── */
-#atestPreviewBox {
-  background:#fff; border:1px solid #dee2e6; border-radius:8px;
-  padding:24px 32px; min-height:400px; font-family:'Times New Roman',serif;
-  font-size:12pt; line-height:1.6; box-shadow:0 2px 8px rgba(0,0,0,.06);
-}
-.prev-topo1   { font-weight:700; font-size:12pt; color:#1a1a2e; }
-.prev-topo2   { font-size:12pt; color:#333; font-style:italic; }
-.prev-linha   { border-bottom:2px solid #3b5bdb; margin:4px 0 20px; }
-.prev-titulo  { text-align:center; font-weight:700; font-size:14pt; margin:30px 0 24px; letter-spacing:.08em; }
-.prev-data    { margin-bottom:28px; font-size:12pt; }
-.prev-corpo   { text-indent:3em; margin-bottom:30px; font-size:12pt; line-height:1.8; white-space:pre-wrap; }
-.prev-assin   { text-align:center; margin-top:60px; margin-bottom:4px; }
-.prev-assin-linha { border-top:1px solid #333; width:240px; margin:0 auto 6px; }
-.prev-assin-nome  { font-weight:700; font-size:12pt; }
-.prev-assin-crm   { font-size:12pt; }
-.prev-cid     { font-size:12pt; color:#444; text-align:center; margin-top:6px; }
-.prev-rodape  { margin-top:24px; padding-top:10px; border-top:1px solid #dee2e6; font-size:12pt; text-align:center; color:#555; }
-.prev-corte   { border-top:2px dashed #aaa; margin:28px 0; text-align:center; }
-.prev-corte span { background:#fff; padding:0 10px; font-size:.72rem; color:#aaa; position:relative; top:-1px; }
+  .atest-tab-btn:hover {
+    border-color: var(--cor-tipo, #0d6efd);
+    background: #f8fbff;
+    transform: translateY(-1px);
+    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.08);
+  }
 
-/* ── Variáveis não preenchidas: destaque ─────────────────────── */
-.var-vazia { background:#fff3cd; color:#664d03; border-radius:3px; padding:0 3px; }
+  .atest-tab-btn.active {
+    color: #ffffff;
+    background: var(--cor-tipo, #0d6efd);
+    border-color: var(--cor-tipo, #0d6efd);
+    box-shadow: 0 3px 8px rgba(13, 110, 253, 0.22);
+  }
 
-/* ── Print ─────────────────────────────────────────────────────── */
-@media print {
-  body * { visibility:hidden !important; }
-  #atestPrintArea, #atestPrintArea * { visibility:visible !important; }
+  .atest-tab-btn .atest-ponto {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--cor-tipo, #0d6efd);
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  .atest-tab-btn.active .atest-ponto {
+    background: #ffffff;
+  }
+
+  .atest-tab-btn .atest-check {
+    display: none;
+    font-size: 0.9rem;
+  }
+
+  .atest-tab-btn.active .atest-check {
+    display: inline-flex;
+  }
+
+  .atest-pendente-alerta {
+    border: 1px dashed #dc3545 !important;
+    background: #fff8f8 !important;
+  }
+
+  /* ── Autocomplete paciente ────────────────────────────────────── */
+  .at-pac-drop {
+    position: absolute;
+    z-index: 1080;
+    background: #fff;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, .12);
+    max-height: 220px;
+    overflow-y: auto;
+    min-width: 320px;
+    left: 0;
+    top: 100%;
+  }
+
+  .at-pac-drop .dd-item {
+    padding: 8px 12px;
+    cursor: pointer;
+    font-size: .8rem;
+    border-bottom: 1px solid #f5f5f5;
+  }
+
+  .at-pac-drop .dd-item:hover {
+    background: #f0f4ff;
+  }
+
+  .at-pac-drop .dd-item:last-child {
+    border-bottom: none;
+  }
+
+  .at-pac-drop .dd-nome {
+    font-weight: 600;
+  }
+
+  .at-pac-drop .dd-sub {
+    font-size: .72rem;
+    color: #6c757d;
+  }
+
+  .at-pac-wrap {
+    position: relative;
+  }
+
+  /* ── Preview do atestado ──────────────────────────────────────── */
+  #atestPreviewBox {
+    background: #fff;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    padding: 24px 32px;
+    min-height: 400px;
+    font-family: 'Times New Roman', serif;
+    font-size: 12pt;
+    line-height: 1.6;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .06);
+  }
+
+  .prev-topo1 { font-weight: 700; font-size: 12pt; color: #1a1a2e; }
+  .prev-topo2 { font-size: 12pt; color: #333; font-style: italic; }
+  .prev-linha { border-bottom: 2px solid #3b5bdb; margin: 4px 0 20px; }
+  .prev-titulo { text-align: center; font-weight: 700; font-size: 14pt; margin: 30px 0 24px; letter-spacing: .08em; }
+  .prev-data { margin-bottom: 28px; font-size: 12pt; }
+  .prev-corpo { text-indent: 3em; margin-bottom: 30px; font-size: 12pt; line-height: 1.8; white-space: pre-wrap; }
+  .prev-assin { text-align: center; margin-top: 60px; margin-bottom: 4px; }
+  .prev-assin-linha { border-top: 1px solid #333; width: 240px; margin: 0 auto 6px; }
+  .prev-assin-nome { font-weight: 700; font-size: 12pt; }
+  .prev-assin-crm { font-size: 12pt; }
+  .prev-cid { font-size: 12pt; color: #444; text-align: center; margin-top: 6px; }
+  .prev-rodape { margin-top: 24px; padding-top: 10px; border-top: 1px solid #dee2e6; font-size: 12pt; text-align: center; color: #555; }
+  .prev-corte { border-top: 2px dashed #aaa; margin: 28px 0; text-align: center; }
+  .prev-corte span { background: #fff; padding: 0 10px; font-size: .72rem; color: #aaa; position: relative; top: -1px; }
+
+  /* ── Variáveis não preenchidas: destaque ─────────────────────── */
+  .var-vazia { background: #fff3cd; color: #664d03; border-radius: 3px; padding: 0 3px; }
+
+  /* ── Área de impressão A4 ─────────────────────────────────────── */
   #atestPrintArea {
-    position:fixed; left:0; top:0; width:100%; height:auto;
-    background:#fff; margin:0; padding:0;
-  }
-  .no-print { display:none !important; }
-  @page { size:A4; margin:0; }
-  .a4-page {
-    padding: 20mm 25mm 30mm 20mm;
-    box-sizing: border-box;
-  }
-  /* Rodapé fixado no fundo da página impressa */
-  .a4-rodape {
-    position:fixed;
-    bottom:10mm; left:20mm; right:25mm;
-    padding-top:8pt;
-    border-top:1px solid #aaa;
-    font-size:12pt;
-    text-align:center;
-    color:#444;
-  }
-}
-
-
-/* ── Área de impressão A4 ─────────────────────────────────────── */
-#atestPrintArea {
     display: none;
     font-family: 'Times New Roman', serif;
     font-size: 12pt;
     line-height: 1.5;
     color: #000;
-}
+  }
 
-.a4-page {
+  .a4-page {
     width: 210mm;
     min-height: 297mm;
-    padding: 20mm 25mm; /* Margens laterais maiores para elegância */
+    padding: 20mm 25mm;
     box-sizing: border-box;
     background: #fff;
     margin: 0 auto;
     display: flex;
     flex-direction: column;
-}
+  }
 
-/* Centraliza apenas o cabeçalho e o título */
-.atest-header, .atest-titulo {
+  .atest-header, .atest-titulo {
     text-align: center;
     width: 100%;
-}
+  }
 
-.atest-header {
-    margin-bottom: 40px; /* Espaço após o nome do médico */
-}
+  .atest-header {
+    margin-bottom: 40px;
+  }
 
-.atest-titulo {
+  .atest-titulo {
     font-size: 16pt;
     font-weight: bold;
     text-decoration: underline;
-    margin-bottom: 60px; /* Espaço generoso antes de começar o texto */
+    margin-bottom: 60px;
     text-transform: uppercase;
-}
+  }
 
-/* O Corpo deve ser Justificado (alinhado dos dois lados) */
-.atest-corpo {
+  .atest-corpo {
     text-align: justify;
     text-justify: inter-word;
-    text-indent: 50px; /* Recuo de parágrafo igual à sua planilha */
-    flex-grow: 1;      /* Faz o corpo ocupar o espaço necessário */
+    text-indent: 50px;
+    flex-grow: 1;
     margin-bottom: 50px;
-}
+  }
 
-/* Assinatura centralizada horizontalmente no final do documento */
-.atest-assinatura-container {
+  .atest-assinatura-container {
     text-align: center;
-    margin-top: auto; /* Empurra a assinatura para baixo, mas antes do rodapé */
+    margin-top: auto;
     padding-bottom: 60px;
-}
+  }
 
-.atest-assinatura-linha {
+  .atest-assinatura-linha {
     border-top: 1px solid #000;
     width: 250px;
     margin: 0 auto;
     padding-top: 5px;
-}
+  }
 
-/* ── Print adjustments ────────────────────────────────────────── */
-@media print {
-    body * { visibility: hidden !important; }
-    #atestPrintArea, #atestPrintArea * { visibility: visible !important; }
+  /* ── Print ─────────────────────────────────────────────────────── */
+  @media print {
+    @page {
+      size: A4;
+      margin: 0;
+    }
+
+    body * {
+      visibility: hidden !important;
+    }
+
+    #atestPrintArea,
+    #atestPrintArea * {
+      visibility: visible !important;
+    }
+
     #atestPrintArea {
-        position: absolute;
-        left: 0;
-        top: 0;
-        display: block !important;
+      position: absolute !important;
+      left: 0 !important;
+      top: 0 !important;
+      width: 100% !important;
+      height: auto;
+      display: block !important;
+      background: #fff;
+      margin: 0;
+      padding: 0;
     }
+
+    .no-print {
+      display: none !important;
+    }
+
     .a4-page {
-        border: none;
-        box-shadow: none;
+      padding: 20mm 25mm 30mm 20mm;
+      box-sizing: border-box;
+      border: none;
+      box-shadow: none;
     }
-}
+
+    .a4-rodape {
+      position: fixed;
+      bottom: 10mm;
+      left: 20mm;
+      right: 25mm;
+      padding-top: 8pt;
+      border-top: 1px solid #aaa;
+      font-size: 12pt;
+      text-align: center;
+      color: #444;
+    }
+  }
 </style>
 
 <!-- ═══ TITULO ═══════════════════════════════════════════════════ -->
-
 <div id="atestTitulo">
   <span id="atestCamposTitulo1">
     <i class="bi bi-file-earmark-medical-fill text-primary"></i> ATESTADOS
   </span>
 </div>
 
-
 <!-- ═══ TOOLBAR ═══════════════════════════════════════════════════ -->
 <div id="atestToolbar">
   <h5><i class="bi bi-backspace-reverse"></i> SELECIONE O PROFISSIONAL:</h5>
- </div>
-  
-  <select class="form-select form-select-lg" id="atestProf" style="max-width:350px"
-          onchange="atestCarregarProf()">
-    <option value="">Selecionar profissional...</option>
-  </select>
+</div>
 
+<select class="form-select form-select-lg" id="atestProf" style="max-width:350px"
+        onchange="atestCarregarProf()">
+  <option value="">Selecionar profissional...</option>
+</select>
 
 <!-- ═══ CONTEÚDO PRINCIPAL ═══════════════════════════════════════ -->
-<div class="row g-3">
-  <h5> </h5>
-  </div>
 <div id="atestToolbar" class="d-flex align-items-center flex-wrap gap-1 mt-2">
   <h5 class="mb-0">
     <i class="bi bi-check2-square text-primary"></i> SELECIONE O TIPO DE ATESTADO:
@@ -234,136 +333,125 @@
 <!-- Caixinhas de tipo de atestado -->
 <div class="atest-tab-bar atest-pendente-alerta" id="atestTabBar"></div>
 
+<div class="row g-3">
 
-  <div class="row g-3">
+  <!-- COLUNA ESQUERDA: formulário -->
+  <div class="col-lg-5">
 
-    <!-- COLUNA ESQUERDA: formulário -->
-    <div class="col-lg-5">
-
-      <!-- Paciente -->
-      <div class="card border-0 shadow-sm mb-3">
-        <div class="card-header bg-white py-2 small fw-bold">
-          <i class="bi bi-person-search text-info"></i> Paciente
+    <!-- Paciente -->
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-header bg-white py-2 small fw-bold">
+        <i class="bi bi-person-search text-info"></i> Paciente
+      </div>
+      <div class="card-body py-3 px-3">
+        <div class="at-pac-wrap">
+          <div class="input-group input-group-sm">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input type="text" class="form-control" id="atestBuscaPac"
+                   placeholder="Nome, PCOD ou CPF..."
+                   oninput="atestBuscarPac(this.value)" autocomplete="off">
+            <button class="btn btn-outline-secondary" onclick="atestLimparPac()">
+              <i class="bi bi-x"></i>
+            </button>
+          </div>
+          <div class="at-pac-drop d-none" id="atestPacDrop"></div>
         </div>
-        <div class="card-body py-3 px-3">
-          <div class="at-pac-wrap">
-            <div class="input-group input-group-sm">
-              <span class="input-group-text"><i class="bi bi-search"></i></span>
-              <input type="text" class="form-control" id="atestBuscaPac"
-                     placeholder="Nome, PCOD ou CPF..."
-                     oninput="atestBuscarPac(this.value)" autocomplete="off">
-              <button class="btn btn-outline-secondary" onclick="atestLimparPac()">
-                <i class="bi bi-x"></i>
-              </button>
+        <div id="atestPacInfo" class="mt-2 d-none">
+          <div class="d-flex align-items-center gap-2 p-2 bg-light rounded">
+            <i class="bi bi-person-check-fill text-success fs-5"></i>
+            <div>
+              <div class="fw-bold small" id="atestPacNome">—</div>
+              <div class="text-muted" style="font-size:.72rem" id="atestPacSub">—</div>
             </div>
-            <div class="at-pac-drop d-none" id="atestPacDrop"></div>
+            <input type="hidden" id="atestPacId">
           </div>
-          <div id="atestPacInfo" class="mt-2 d-none">
-            <div class="d-flex align-items-center gap-2 p-2 bg-light rounded">
-              <i class="bi bi-person-check-fill text-success fs-5"></i>
-              <div>
-                <div class="fw-bold small" id="atestPacNome">—</div>
-                <div class="text-muted" style="font-size:.72rem" id="atestPacSub">—</div>
-              </div>
-              <input type="hidden" id="atestPacId">
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Campos dinâmicos do tipo selecionado -->
-      <div class="card border-0 shadow-sm mb-3" id="atestCamposCard">
-        <div class="card-header bg-white py-2 small fw-bold">
-          <i class="bi bi-sliders text-success"></i> <span id="atestCamposTitulo">Preencher campos</span>
-        </div>
-        <div class="card-body py-3 px-3" id="atestCampos">
-          <div class="text-muted small text-center py-3">
-            Selecione um tipo de atestado acima.
-          </div>
-        </div>
-      </div>
-
-      <!-- CID -->
-      <div class="card border-0 shadow-sm mb-3">
-        <div class="card-header bg-white py-2 small fw-bold">
-          <i class="bi bi-hospital text-danger"></i> CID (opcional)
-        </div>
-        <div class="card-body py-2 px-3">
-          <div class="at-pac-wrap">
-            <div class="input-group input-group-sm">
-              <span class="input-group-text" style="font-size:.72rem">CID-10</span>
-              <input type="text" class="form-control form-control-sm" id="atestCidBusca"
-                     placeholder="Buscar por código ou descrição..."
-                     oninput="atestBuscarCID(this.value)" autocomplete="off">
-              <button class="btn btn-outline-secondary btn-sm" onclick="atestLimparCID()" title="Limpar CID">
-                <i class="bi bi-x"></i>
-              </button>
-            </div>
-            <div class="at-pac-drop d-none" id="atestCidDrop"></div>
-          </div>
-          <div id="atestCidInfo" class="mt-2 d-none">
-            <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle" id="atestCidTag">—</span>
-            <input type="hidden" id="atestCidCod">
-          </div>
-          <div class="form-text small mt-1">Se informado, aparece no rodapé do atestado.</div>
-        </div>
-      </div>
-
-      <!-- Botões -->
-      <div class="d-flex gap-2">
-        <button class="btn btn-primary flex-grow-1" onclick="atestGerar()">
-          <i class="bi bi-eye-fill"></i> Gerar Preview
-        </button>
-        <button class="btn btn-success" onclick="atestImprimir()" id="atestBtnImprimir" disabled>
-          <i class="bi bi-printer-fill"></i> Imprimir
-        </button>
-        <button class="btn btn-outline-secondary" onclick="atestSalvar()" id="atestBtnSalvar" disabled>
-          <i class="bi bi-cloud-arrow-up"></i>
-        </button>
-      </div>
-
-    </div><!-- /col-lg-5 -->
-
-    <!-- COLUNA DIREITA: preview -->
-    <div class="col-lg-7">
-      <div class="d-flex align-items-center justify-content-between mb-2">
-        <span class="small fw-bold text-muted"><i class="bi bi-eye me-1"></i> Preview do Atestado</span>
-        <span class="badge bg-light text-muted border" id="atestPreviewTipo">—</span>
-      </div>
-      <div id="atestPreviewBox">
-        <div class="text-muted text-center py-5">
-          <i class="bi bi-file-earmark-medical fs-1 d-block mb-2 opacity-25"></i>
-          Preencha os campos e clique em <strong>Gerar Preview</strong>
         </div>
       </div>
     </div>
 
-  </div><!-- /row -->
-</div><!-- /container -->
+    <!-- Campos dinâmicos do tipo selecionado -->
+    <div class="card border-0 shadow-sm mb-3" id="atestCamposCard">
+      <div class="card-header bg-white py-2 small fw-bold">
+        <i class="bi bi-sliders text-success"></i> <span id="atestCamposTitulo">Preencher campos</span>
+      </div>
+      <div class="card-body py-3 px-3" id="atestCampos">
+        <div class="text-muted small text-center py-3">
+          Selecione um tipo de atestado acima.
+        </div>
+      </div>
+    </div>
 
+    <!-- CID -->
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-header bg-white py-2 small fw-bold">
+        <i class="bi bi-hospital text-danger"></i> CID (opcional)
+      </div>
+      <div class="card-body py-2 px-3">
+        <div class="at-pac-wrap">
+          <div class="input-group input-group-sm">
+            <span class="input-group-text" style="font-size:.72rem">CID-10</span>
+            <input type="text" class="form-control form-control-sm" id="atestCidBusca"
+                   placeholder="Buscar por código ou descrição..."
+                   oninput="atestBuscarCID(this.value)" autocomplete="off">
+            <button class="btn btn-outline-secondary btn-sm" onclick="atestLimparCID()" title="Limpar CID">
+              <i class="bi bi-x"></i>
+            </button>
+          </div>
+          <div class="at-pac-drop d-none" id="atestCidDrop"></div>
+        </div>
+        <div id="atestCidInfo" class="mt-2 d-none">
+          <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle" id="atestCidTag">—</span>
+          <input type="hidden" id="atestCidCod">
+        </div>
+        <div class="form-text small mt-1">Se informado, aparece no rodapé do atestado.</div>
+      </div>
+    </div>
+
+    <!-- Botões -->
+    <div class="d-flex gap-2">
+      <button class="btn btn-primary flex-grow-1" onclick="atestGerar()">
+        <i class="bi bi-eye-fill"></i> Gerar Preview
+      </button>
+      <button class="btn btn-success" onclick="atestImprimir()" id="atestBtnImprimir" disabled>
+        <i class="bi bi-printer-fill"></i> Imprimir
+      </button>
+      <button class="btn btn-outline-secondary" onclick="atestSalvar()" id="atestBtnSalvar" disabled>
+        <i class="bi bi-cloud-arrow-up"></i>
+      </button>
+    </div>
+
+  </div><!-- /col-lg-5 -->
+
+  <!-- COLUNA DIREITA: preview -->
+  <div class="col-lg-7">
+    <div class="d-flex align-items-center justify-content-between mb-2">
+      <span class="small fw-bold text-muted"><i class="bi bi-eye me-1"></i> Preview do Atestado</span>
+      <span class="badge bg-light text-muted border" id="atestPreviewTipo">—</span>
+    </div>
+    <div id="atestPreviewBox">
+      <div class="text-muted text-center py-5">
+        <i class="bi bi-file-earmark-medical fs-1 d-block mb-2 opacity-25"></i>
+        Preencha os campos e clique em <strong>Gerar Preview</strong>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /row -->
 
 <!-- ═══ ÁREA DE IMPRESSÃO A4 ══════════════════════════════════════ -->
 <div id="atestPrintArea"></div>
 
-
 <!-- ═══ SCRIPT ════════════════════════════════════════════════════ -->
 <script>
-
-
 window.atestCarregarProf = function() {
-    var combo = document.getElementById('atestProf');
-    
-    // Se o valor não for vazio, adiciona a classe de destaque, senão remove
-    if (combo.value !== "") {
-        combo.classList.add('prof-selecionado');
-    } else {
-        combo.classList.remove('prof-selecionado');
-    }
-
-    // ... restante do seu código que já funciona ...
+  var combo = document.getElementById('atestProf');
+  if (combo.value !== "") {
+    combo.classList.add('prof-selecionado');
+  } else {
+    combo.classList.remove('prof-selecionado');
+  }
 };
 
-  
 (function(){
 'use strict';
 
@@ -428,13 +516,13 @@ var VAR_CFG = {
 
 // ── Estado ────────────────────────────────────────────────────
 var AT = {
-  profId:    null,
-  cfg:       {},
-  tipoAtual: null,
-  pacData:   null,
-  pacsList:  [],          // cache da última busca de pacientes
-  cidList:   [],
-  gerado:    null,
+  profId:       null,
+  cfg:          {},
+  tipoAtual:    null,
+  pacData:      null,
+  pacsList:     [],
+  cidList:      [],
+  gerado:       null,
   buscarPacTmr: null,
   buscarCidTmr: null,
 };
@@ -453,7 +541,6 @@ async function api(params, method, body) {
 function _hoje(){ return new Date().toISOString().split('T')[0]; }
 
 function _horaChegada() {
-  // Tenta pegar a hora de chegada da agenda em memória
   var ag = window._atendimentoAgendaData;
   if(ag && ag.hora_chegada) {
     var d = new Date(ag.hora_chegada);
@@ -517,8 +604,6 @@ async function atestInit() {
       o.value = p.id_profissional; o.textContent = p.nome;
       sel.appendChild(o);
     });
-    // Se veio de atendimento, pré-seleciona
-    // Se veio de atendimento, pré-seleciona; senão, usa o profissional 1 por padrão
     var agData = window._atendimentoAgendaData;
     if(agData && agData.id_profissional) {
       sel.value = agData.id_profissional;
@@ -527,7 +612,6 @@ async function atestInit() {
       sel.value = '1';
       await atestCarregarProf();
     }
-
   } catch(e){ console.error(e); }
   _renderTabs();
 }
@@ -539,7 +623,6 @@ window.atestCarregarProf = async function() {
   try {
     AT.cfg = await api({action:'config', id_profissional:pid});
   } catch(e){ AT.cfg = {}; }
-  // Se veio de atendimento, pré-preenche paciente
   var agData = window._atendimentoAgendaData;
   if(agData && agData.paciente_nome) {
     AT.pacData = { pcod: agData.paciente_id, Nome: agData.paciente_nome };
@@ -548,10 +631,7 @@ window.atestCarregarProf = async function() {
 };
 
 // ── Tabs ──────────────────────────────────────────────────────
-
-
-
-  function _renderTabs() {
+function _renderTabs() {
   var bar = document.getElementById('atestTabBar');
   if (!bar) return;
   bar.innerHTML = TIPOS.map(function(t) {
@@ -580,7 +660,6 @@ window.atestSelecionarTipo = function(tid) {
   }
 };
 
-
 // ── Campos dinâmicos ──────────────────────────────────────────
 function _renderCampos(tipo) {
   var container = document.getElementById('atestCampos');
@@ -600,7 +679,6 @@ function _renderCampos(tipo) {
       +'</div>';
   }).join('');
 
-  // Se tem quant_dias, atualiza dias_extenso em tempo real
   var qdEl = document.getElementById('campo_quant_dias');
   if(qdEl) {
     qdEl.addEventListener('input', function(){
@@ -622,7 +700,6 @@ window.atestBuscarPac = function(v) {
       if(!pacs.length) {
         drop.innerHTML = '<div class="dd-item text-muted">Nenhum paciente encontrado</div>';
       } else {
-        // Salva lista no estado para acessar por índice (evita problema com JSON no onclick)
         AT.pacsList = pacs;
         drop.innerHTML = pacs.map(function(p, idx){
           var nasc = p.Data_Nascimento ? p.Data_Nascimento.split('T')[0].split('-').reverse().join('/') : '';
@@ -641,7 +718,6 @@ window.atestBuscarPac = function(v) {
   }, 350);
 };
 
-// Seleção por índice (seguro — sem JSON no onclick)
 window.atestSelecionarPacIdx = function(idx) {
   var p = AT.pacsList && AT.pacsList[idx];
   if(!p) return;
@@ -671,7 +747,6 @@ window.atestLimparPac = function() {
   document.getElementById('atestPacId').value = '';
 };
 
-// Fecha dropdown ao clicar fora
 document.addEventListener('click', function(e){
   var wrap = document.querySelector('.at-pac-wrap');
   if(wrap && !wrap.contains(e.target)) {
@@ -692,7 +767,6 @@ window.atestBuscarCID = function(v) {
   if(!v || v.length < 2) { drop.classList.add('d-none'); return; }
   AT.buscarCidTmr = setTimeout(async function(){
     try {
-      // Adapte o endpoint conforme a tabela CID do seu banco
       var r = await fetch('/api/configuracoes?action=buscar_cid&termo=' + encodeURIComponent(v));
       var data = await r.json();
       var lista = Array.isArray(data) ? data : [];
@@ -711,35 +785,25 @@ window.atestBuscarCID = function(v) {
   }, 350);
 };
 
-
-  window.atestSelecionarCID = function(cod, desc) {
-  // 1. Adiciona o CID à lista (se não for repetido)
+window.atestSelecionarCID = function(cod, desc) {
   if (!AT.cidList.some(item => item.cod === cod)) {
     AT.cidList.push({ cod: cod, desc: desc });
   }
-  
-  
-  // 2. serve para atualizar as etiquetas vermelhas na tela
   _renderizarCidsSelecionados();
-  
-  // 3. Limpa o campo de busca para o médico digitar o próximo
   document.getElementById('atestCidBusca').value = '';
   document.getElementById('atestCidDrop').classList.add('d-none');
 };
 
 window.atestLimparCID = function() {
-  AT.cidCod = null; AT.cidDesc = null;
+  AT.cidList = [];
+  _renderizarCidsSelecionados();
   document.getElementById('atestCidBusca').value = '';
-  document.getElementById('atestCidCod').value = '';
-  document.getElementById('atestCidInfo').classList.add('d-none');
-  document.getElementById('atestCidDrop').classList.add('d-none');
 };
 
 // ── Resolver variáveis no template ────────────────────────────
 function _resolverVars(corpo, previewMode) {
   var valores = {};
 
-  // Paciente — usa o registro selecionado; se não selecionou nada, pega o que está digitado no campo
   var nomePac = '';
   if (AT.pacData) {
     nomePac = (AT.pacData.Nome || '').toUpperCase();
@@ -749,20 +813,16 @@ function _resolverVars(corpo, previewMode) {
   }
   valores['nome_paciente'] = nomePac || null;
 
-  // Data
   var dataEl = document.getElementById('campo_data');
   var dataVal = dataEl ? dataEl.value : _hoje();
   valores['data'] = _dataBR(dataVal);
 
-  // Hora inicial
   var hiEl = document.getElementById('campo_hora_inicial');
   if(hiEl) valores['hora_inicial'] = hiEl.value;
 
-  // Hora final
   var hfEl = document.getElementById('campo_hora_final');
   if(hfEl) valores['hora_final'] = hfEl.value;
 
-  // Dias (com extenso)
   var qdEl = document.getElementById('campo_quant_dias');
   if(qdEl) {
     var qd = qdEl.value;
@@ -770,19 +830,15 @@ function _resolverVars(corpo, previewMode) {
     valores['dias_extenso'] = _diasPorExtenso(qd);
   }
 
-  // Dias licença
   var dEl = document.getElementById('campo_dias');
   if(dEl) valores['dias'] = dEl.value;
 
-  // Semanas
   var swEl = document.getElementById('campo_semanas');
   if(swEl) valores['semanas'] = swEl.value;
 
-  // Acompanhante
   var aEl = document.getElementById('campo_nome_acompanhante');
   if(aEl) valores['nome_acompanhante'] = aEl.value;
 
-  // Substitui no corpo
   var resultado = corpo;
   Object.keys(valores).forEach(function(v){
     var val = valores[v];
@@ -840,7 +896,7 @@ function _htmlAtestado(tipo, corpo, opts) {
 // ── Gerar Preview ─────────────────────────────────────────────
 window.atestGerar = function() {
   if(!AT.tipoAtual) {
-    Swal.fire({icon:'warning',title:'Selecione um tipo',text:'Clique em uma das abas acima para escolher o tipo de atestado.',confirmButtonColor:'#0d6efd'});
+    Swal.fire({icon:'warning',title:'Selecione um tipo',text:'Clique em uma das caixinhas acima para escolher o tipo de atestado.',confirmButtonColor:'#0d6efd'});
     return;
   }
   if(!AT.profId) {
@@ -848,19 +904,14 @@ window.atestGerar = function() {
     return;
   }
 
-  // Corpo configurado ou padrão
   var corpoTpl = AT.cfg[AT.tipoAtual.chave] || AT.tipoAtual.default;
   var { texto, valores } = _resolverVars(corpoTpl, true);
 
-  // 1. Gera o HTML dos CIDs para o Preview (Alinhado à esquerda)
   var cidsCodigos = (AT.cidList || []).map(item => item.cod).join(', ');
-  var htmlCidPreview = cidsCodigos ? 
+  var htmlCidPreview = cidsCodigos ?
     '<div class="mt-3 fw-bold small text-muted">CID-10: ' + esc(cidsCodigos) + '</div>' : '';
 
-  // 2. Monta o HTML interno do box de visualização
   var htmlInterno = _htmlAtestado(AT.tipoAtual, texto, {});
-  
-  // Adiciona os CIDs no final do corpo antes da assinatura no preview
   document.getElementById('atestPreviewBox').innerHTML = htmlInterno.replace('prev-assin', '"> ' + htmlCidPreview + ' <div class="prev-assin');
   document.getElementById('atestPreviewTipo').textContent = AT.tipoAtual.label;
 
@@ -892,8 +943,7 @@ function _htmlAtestadoPrint(corpo) {
   var dataStr = cidade + ', ' + _dataExtenso(dataVal) + '.';
 
   var cidsCodigos = (AT.cidList || []).map(item => item.cod).join(', ');
-  // AJUSTE: text-align: left para o CID ficar à esquerda
-  var htmlCidGerado = cidsCodigos ? 
+  var htmlCidGerado = cidsCodigos ?
     '<div style="font-size:11pt; text-align: left; margin: 15pt 0; font-weight:bold;">CID-10: ' + esc(cidsCodigos) + '</div>' : '';
 
   return '<div style="font-family:\'Times New Roman\',serif;font-size:12pt;line-height:1.6">'
@@ -903,9 +953,7 @@ function _htmlAtestadoPrint(corpo) {
     +'<div style="text-align:center;font-weight:700;font-size:14pt;letter-spacing:.06em;margin:32pt 0 24pt">'+esc(c.atestado_titulo||'ATESTADO MÉDICO')+'</div>'
     +'<div style="margin-bottom:24pt;font-size:12pt">'+esc(dataStr)+'</div>'
     +'<div style="text-indent:3em;margin-bottom:20pt;font-size:12pt;line-height:1.8;white-space:pre-wrap">'+esc(corpo)+'</div>'
-    
-    + htmlCidGerado 
-
+    + htmlCidGerado
     +'<div style="text-align:center;margin-top:40pt">'
       +'<div style="border-top:1px solid #333;width:240pt;margin:0 auto 6pt"></div>'
       +(c.atestado_assinatura1?'<div style="font-weight:700;font-size:12pt">'+esc(c.atestado_assinatura1)+'</div>':'')
@@ -953,7 +1001,7 @@ function _renderizarCidsSelecionados() {
     return;
   }
   container.innerHTML = AT.cidList.map((item, idx) => {
-    return `<span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle me-1 mb-1" 
+    return `<span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle me-1 mb-1"
                   style="cursor:pointer" onclick="atestRemoverCID(${idx})">
       CID-10: ${esc(item.cod)} <i class="bi bi-x"></i>
     </span>`;
@@ -976,5 +1024,7 @@ window.atestLimparCID = function() {
 window.inicializarPaginaAtestados = atestInit;
 atestInit();
 
-})(); 
+})();
 </script>
+
+
