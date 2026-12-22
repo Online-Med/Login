@@ -425,28 +425,25 @@ consultasCache = [...cronologica].sort((a, b) => {
         return;
       }
 
-      tbody.innerHTML = consultasCache.map(c => `
-        <tr>
-          <td class="fw-semibold text-muted">${c.numeroOrdem}</td>
-          <td>${fmtData(c.data_agenda)}</td>
-          <td>${c.hora_agenda || ''}</td>
-          <td>${c.pcode || ''}</td>
-          <td>${c.paciente_nome || ''}</td>
-          <td>${mapaMedicos[c.id_profissional] || c.id_profissional || ''}</td>
-          <td>${c.convenio || ''}</td>
-          <td>${c.tipo || ''}</td>
-          <td><span class="badge bg-secondary">${c.status || ''}</span></td>
-          <td class="text-truncate" style="max-width: 150px;" title="${(c.observacao || '').replace(/"/g, '&quot;')}">${c.observacao || ''}</td>
-          <td class="text-end no-print text-nowrap">
-            <button type="button" class="btn btn-sm btn-outline-primary btn-editar-cons me-1" data-id="${c.id}" title="Editar">
-              <i class="bi bi-pencil"></i>
-            </button>
-            <button type="button" class="btn btn-sm btn-outline-danger btn-excluir-cons" data-id="${c.id}" title="Excluir">
-              <i class="bi bi-trash"></i>
-            </button>
-          </td>
-        </tr>
-      `).join('');
+tbody.innerHTML = consultasCache.map(c => `
+  <tr>
+    <td class="fw-semibold text-muted">${c.numeroOrdem}</td>
+    <td>${fmtData(c.data_agenda)}</td>
+    <td class="fw-bold">${esc(c.hora_agenda)}</td>
+    <td class="fw-semibold text-primary">${esc(c.paciente_id)}</td>
+    <td>${esc(nomeExibicao(c))}</td>
+    <td>${esc(mapaMedicos[c.id_profissional] || c.id_profissional)}</td>
+    <td>${esc(c.convenio)}</td>
+    <td>${esc(c.tipo)}</td>
+    <td><span class="badge bg-secondary">${esc(c.status)}</span></td>
+    <td class="text-truncate" style="max-width: 150px;" title="${esc(c.observacao)}">${esc(c.observacao)}</td>
+    <td class="text-end no-print">
+      <button type="button" class="btn btn-sm btn-outline-primary btn-editar-cons" data-id="${c.id}" title="Editar">
+        <i class="bi bi-pencil"></i>
+      </button>
+    </td>
+  </tr>
+`).join('');
 
       tbody.querySelectorAll('.btn-editar-cons').forEach(btn => {
         btn.addEventListener('click', () => abrirEdicao(Number(btn.dataset.id)));
