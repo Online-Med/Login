@@ -591,6 +591,7 @@ AG.horaSel  = '';
 AG.dragId   = null;
 AG.timerInt = null;
 AG.buscaTmr = null;
+AG.profissionaisPorId = {};
 
 // Mapa de abreviações BR → getDay()
 const DIAS_MAP = { DOM:0, SEG:1, TER:2, QUA:3, QUI:4, SEX:5, SAB:6 };
@@ -673,7 +674,8 @@ async function inicializarAgenda() {
   // Carrega profissionais
   var lista = await api({action:'profissionais'});
   var sel = document.getElementById('agProfissional');
-  if(!lista||!lista.length){ sel.innerHTML='<option>Sem profissionais</option>'; return; }
+  if(!Array.isArray(lista)||!lista.length){ sel.innerHTML='<option>Sem profissionais</option>'; return; }
+  AG.profissionaisPorId = Object.fromEntries(lista.map(function(p){ return [String(p.id_profissional), String(p.nome || '')]; }));
   sel.innerHTML = lista.map(function(p){
     return '<option value="'+p.id_profissional+'">'+esc(p.nome)+'</option>';
   }).join('');
@@ -855,13 +857,13 @@ function _renderCard(ag) {
     ?'<span class="obs-icon" title="'+esc((ag.observacao||'').trim())+'" data-bs-toggle="tooltip" data-bs-placement="top"><i class="bi bi-chat-left-text-fill"></i></span>'
     :'';
 
-  // Botão WhatsApp: reutiliza a aba aberta pelo Online-Med.
+  // WhatsApp: botão abre diretamente o aplicativo instalado (quando disponível).
   var tel=(ag.telefone_whatsapp||'').replace(/\D/g,'');
   var btnWpp='';
   if(tel){
     btnWpp='<button type="button" class="btn btn-success btn-act px-2" '
       +'onclick="event.stopPropagation();window._AG.abrirWhatsApp('+Number(ag.id)+')" '
-      +'title="Preparar confirmação no WhatsApp"><i class="bi bi-whatsapp"></i></button>';
+      +'title="Confirmar consulta pelo aplicativo WhatsApp"><i class="bi bi-whatsapp"></i></button>';
   } else {
     btnWpp='<button type="button" class="btn btn-outline-secondary btn-act px-2 usado" title="Sem celular"><i class="bi bi-whatsapp"></i></button>';
   }
@@ -923,32 +925,37 @@ function _renderBloq(b) {
     +'</div>';
 }
 
-// WhatsApp: reaproveita a aba criada no primeiro clique.
+// Abre o aplicativo WhatsApp pelo protocolo registrado no sistema operacional.
+// A API de profissionais fornece o nome da tabela usuarios.
 AG.abrirWhatsApp = function(id) {
-  var ag = AG.dados.find(function(item){ return Number(item.id) === Number(id); });
-  if (!ag) return;
-  var tel = String(ag.telefone_whatsapp || '').replace(/\D/g, '');
-  if (!tel) { alert('Esta paciente não possui WhatsApp cadastrado.'); return; }
-  if (!tel.startsWith('55') || tel.length <= 11) tel = '55' + tel;
-  var texto = 'Olá ' + (ag.paciente_nome || '')
-    + ', sua consulta está agendada para ' + brDate(ag.data_agenda)
-    + ' às ' + (ag.hora_agenda || '')
-    + '. Por favor, confirme seu comparecimento. Obrigado!';
-  var url = 'https://wa.me/' + tel + '?text=' + encodeURIComponent(texto);
-  try {
-    if (AG.janelaWhatsapp && !AG.janelaWhatsapp.closed) {
-      AG.janelaWhatsapp.location.replace(url);
-      AG.janelaWhatsapp.focus();
-      return;
-    }
-  } catch (e) {}
-  AG.janelaWhatsapp = window.open(url, 'onlinemed_whatsapp');
-  if (!AG.janelaWhatsapp) {
-    alert('Permita a abertura da aba do WhatsApp neste navegador.');
+  var consulta = AG.dados.find(function(a){ return Number(a.id) === Number(id); });
+  if (!consulta) return;
+
+  var telefone = String(consulta.telefone_whatsapp || '').replace(/\D/g, '');
+  if (!telefone) { alert('Paciente sem WhatsApp cadastrado.'); return; }
+  if (telefone.length === 10 || telefone.length === 11) telefone = '55' + telefone;
+  if (!/^55\d{10,11}$/.test(telefone)) {
+    alert('Verifique o telefone com DDD deste agendamento.'); return;
+  }
+
+  // Prioridade: id_profissional do agendamento; agenda filtrada como alternativa.
+  var idProfissional = consulta.id_profissional ?? document.getElementById('agProfissional').value;
+  var nomeProfissional = AG.profissionaisPorId[String(idProfissional)];
+  if (!nomeProfissional) {
+    alert('Não foi possível identificar o profissional deste agendamento. Atualize a agenda.');
     return;
   }
-  try { AG.janelaWhatsapp.opener = null; } catch (e) {}
-  AG.janelaWhatsapp.focus();
+  // Remove somente código numérico no final do nome, nunca os sobrenomes.
+  var nomePaciente = String(consulta.paciente_nome || '').trim().replace(/\s+\d+\s*$/, '');
+  var texto = 'Olá ' + nomePaciente
+    + ', sua consulta com ' + nomeProfissional
+    + ' está agendada para ' + brDate(consulta.data_agenda)
+    + ' às ' + consulta.hora_agenda
+    + '. Por favor, confirme seu comparecimento. Obrigado!';
+
+  // Evita criação de abas. O navegador pode solicitar permissão para iniciar o app.
+  window.location.href = 'whatsapp://send?phone=' + telefone
+    + '&text=' + encodeURIComponent(texto);
 };
 // ── Drag & Drop ──────────────────────────────────────────────────
 AG.onDragStart = function(e, id) {
