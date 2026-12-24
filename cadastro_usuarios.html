@@ -56,6 +56,11 @@
                     <input type="text" class="form-control" id="u_especialidade" placeholder="Ex: Cardiologia" maxlength="80">
                 </div>
 
+                <div class="col-md-3">
+                    <label class="form-label fw-bold">CPF <small class="text-muted fw-normal">(assinatura gov.br)</small></label>
+                    <input type="text" class="form-control" id="u_cpf" placeholder="000.000.000-00" maxlength="14" inputmode="numeric">
+                </div>
+
                 <div class="col-md-2">
                     <label class="form-label fw-bold">CRM</label>
                     <input type="text" class="form-control" id="u_crm" placeholder="000.000" maxlength="30">
@@ -108,6 +113,7 @@ async function inicializarCadastroUsuario() {
         document.getElementById('u_perfil').value = u.perfil || 'OUTROS';
         document.getElementById('u_especialidade').value = u.especialidade || '';
         document.getElementById('u_crm').value = u.crm || '';
+        document.getElementById('u_cpf').value = formatarCpf(u.cpf || '');
         document.getElementById('u_agenda').checked = (u.tem_agenda === 'SIM');
     } catch (e) {
         console.error('Erro ao carregar dados:', e);
@@ -122,6 +128,14 @@ async function inicializarCadastroUsuario() {
     }
 }
 
+function formatarCpf(v) {
+    const d = String(v || '').replace(/\D/g, '').slice(0, 11);
+    return d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+}
+document.getElementById('u_cpf').addEventListener('input', function () {
+    this.value = formatarCpf(this.value);
+});
+
 // 2. SALVAR (novo = POST, edição = PATCH)
 async function salvarUsuario() {
     const edicao = modoEdicaoUsuario();
@@ -131,6 +145,7 @@ async function salvarUsuario() {
         perfil: document.getElementById('u_perfil').value,
         especialidade: document.getElementById('u_especialidade').value.trim(),
         crm: document.getElementById('u_crm').value.trim(),
+        cpf: document.getElementById('u_cpf').value.replace(/\D/g, ''),
         tem_agenda: document.getElementById('u_agenda').checked ? 'SIM' : 'NÃO'
     };
 
