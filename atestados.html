@@ -366,6 +366,14 @@
             <input type="hidden" id="atestPacId">
           </div>
         </div>
+        <div class="mt-2">
+          <label class="form-label small fw-bold mb-1" for="atestPacEmail">
+            <i class="bi bi-envelope"></i> E-mail da paciente
+            <span class="text-muted fw-normal">(vem do cadastro; pode trocar)</span>
+          </label>
+          <input type="email" class="form-control form-control-sm" id="atestPacEmail"
+                 placeholder="paciente@email.com" maxlength="160" autocomplete="off">
+        </div>
       </div>
     </div>
 
@@ -404,6 +412,40 @@
           <input type="hidden" id="atestCidCod">
         </div>
         <div class="form-text small mt-1">Se informado, aparece no rodapé do atestado.</div>
+      </div>
+    </div>
+
+    <!-- Assinatura gov.br e envio -->
+    <div class="card border-0 shadow-sm mb-3" id="atestAssCard">
+      <div class="card-header bg-white py-2 small fw-bold">
+        <i class="bi bi-patch-check text-primary"></i> Assinatura gov.br e envio
+      </div>
+      <div class="card-body py-3 px-3 small">
+        <ol class="ps-3 mb-2">
+          <li class="mb-1"><b>Gerar Preview</b> e depois <b>salvar</b> (<i class="bi bi-cloud-arrow-up"></i>).</li>
+          <li class="mb-1"><b>Imprimir</b> e escolher <i>Salvar como PDF</i>.</li>
+          <li class="mb-1">
+            <a href="https://assinador.iti.br/" target="_blank" rel="noopener" class="fw-bold">Assinar no gov.br</a>
+            com a conta do profissional
+            <span id="atestCpfAss" class="badge bg-light text-dark border ms-1"></span>
+          </li>
+          <li class="mb-1">Anexar aqui o PDF <b>assinado</b> baixado do gov.br.</li>
+        </ol>
+        <div class="input-group input-group-sm mb-2">
+          <input type="file" class="form-control" id="atestArqAss" accept="application/pdf,.pdf">
+          <button class="btn btn-outline-primary" id="atestBtnAnexar" onclick="atestAnexarAssinado()" disabled>
+            <i class="bi bi-paperclip"></i> Anexar
+          </button>
+        </div>
+        <div id="atestAssStatus" class="mb-2 text-muted">Salve o atestado para liberar o anexo.</div>
+        <div class="d-flex gap-2">
+          <button class="btn btn-sm btn-outline-success flex-fill" id="atestBtnImprimirAss" onclick="atestImprimirAssinado()" disabled>
+            <i class="bi bi-printer"></i> Imprimir assinado
+          </button>
+          <button class="btn btn-sm btn-success flex-fill" id="atestBtnEmail" onclick="atestEnviarEmail()" disabled>
+            <i class="bi bi-send"></i> Enviar por e-mail
+          </button>
+        </div>
       </div>
     </div>
 
@@ -523,6 +565,10 @@ var AT = {
   pacsList:     [],
   cidList:      [],
   gerado:       null,
+  atestadoId:   null,
+  assinado:     false,
+  profCpf:      '',
+  profTemCpf:   false,
   buscarPacTmr: null,
   buscarCidTmr: null,
 };
@@ -602,6 +648,7 @@ async function atestInit() {
     (Array.isArray(profs)?profs:[]).forEach(function(p){
       var o = document.createElement('option');
       o.value = p.id_profissional; o.textContent = p.nome;
+      o.dataset.cpf = p.cpf_mascarado || ''; o.dataset.temCpf = p.tem_cpf ? '1' : '';
       sel.appendChild(o);
     });
     var agData = window._atendimentoAgendaData;
@@ -620,6 +667,10 @@ window.atestCarregarProf = async function() {
   var pid = document.getElementById('atestProf').value;
   if(!pid) return;
   AT.profId = pid;
+  var opt = document.getElementById('atestProf').selectedOptions[0];
+  AT.profTemCpf = !!(opt && opt.dataset.temCpf);
+  AT.profCpf = opt ? (opt.dataset.cpf || '') : '';
+  _atualizarAssinatura();
   try {
     AT.cfg = await api({action:'config', id_profissional:pid});
   } catch(e){ AT.cfg = {}; }
@@ -737,6 +788,15 @@ function _mostrarPacSelecionado(p) {
   document.getElementById('atestPacSub').textContent = [p.pcod?'PCOD '+p.pcod:'', p.Documento?'CPF: '+p.Documento:'', nasc?'Nasc: '+nasc:''].filter(Boolean).join(' · ');
   document.getElementById('atestPacId').value = p.pcod||'';
   document.getElementById('atestPacInfo').classList.remove('d-none');
+  document.getElementById('atestPacEmail').value = (p.Email && p.Email !== 'NULL') ? p.Email : '';
+  // paciente vindo da agenda não traz e-mail: busca pelo código
+  if(!p.Email && p.pcod) {
+    api({action:'buscar_paciente', termo:String(p.pcod)}).then(function(l){
+      var m = (Array.isArray(l)?l:[]).find(function(x){ return String(x.pcod)===String(p.pcod); });
+      var el = document.getElementById('atestPacEmail');
+      if(m && m.Email && !el.value) el.value = m.Email;
+    }).catch(function(){});
+  }
 }
 
 window.atestLimparPac = function() {
@@ -745,6 +805,7 @@ window.atestLimparPac = function() {
   document.getElementById('atestPacInfo').classList.add('d-none');
   document.getElementById('atestPacDrop').classList.add('d-none');
   document.getElementById('atestPacId').value = '';
+  document.getElementById('atestPacEmail').value = '';
 };
 
 document.addEventListener('click', function(e){
@@ -916,6 +977,8 @@ window.atestGerar = function() {
   document.getElementById('atestPreviewTipo').textContent = AT.tipoAtual.label;
 
   AT.gerado = { texto: texto, valores: valores, corpoTpl: corpoTpl };
+  AT.atestadoId = null; AT.assinado = false; // conteúdo pode ter mudado: precisa salvar e assinar de novo
+  _atualizarAssinatura();
   document.getElementById('atestBtnImprimir').disabled = false;
   document.getElementById('atestBtnSalvar').disabled = false;
 };
@@ -971,6 +1034,10 @@ function _htmlAtestadoPrint(corpo) {
 // ── Salvar no banco ───────────────────────────────────────────
 window.atestSalvar = async function() {
   if(!AT.gerado || !AT.profId) return;
+  if(AT.atestadoId) {
+    Swal.fire({icon:'info',title:'Já salvo',text:'Se alterar o texto, clique em Gerar Preview e salve de novo.',confirmButtonColor:'#0d6efd'});
+    return;
+  }
   var dataEl = document.getElementById('campo_data');
   var corpo = AT.gerado.corpoTpl;
   var { texto: corpoRend } = _resolverVars(corpo, false);
@@ -987,6 +1054,8 @@ window.atestSalvar = async function() {
       data_emissao:     dataEl ? dataEl.value : _hoje(),
     });
     if(r && r.sucesso === false) throw new Error(r.erro);
+    AT.atestadoId = r.id || null; AT.assinado = false;
+    _atualizarAssinatura();
     Swal.fire({icon:'success',title:'Atestado salvo!',timer:1300,showConfirmButton:false});
   } catch(e){
     Swal.fire({icon:'error',title:'Erro ao salvar',text:e.message,confirmButtonColor:'#dc3545'});
@@ -1020,11 +1089,92 @@ window.atestLimparCID = function() {
   document.getElementById('atestCidBusca').value = '';
 };
 
+// ── Assinatura gov.br / envio ─────────────────────────────────
+function _atualizarAssinatura() {
+  var salvo = !!AT.atestadoId;
+  var el = document.getElementById('atestCpfAss');
+  if(el) {
+    el.textContent = !AT.profId ? '' : (AT.profTemCpf ? 'CPF ' + AT.profCpf : 'CPF não cadastrado');
+    el.className = 'badge border ms-1 ' + (!AT.profId || AT.profTemCpf ? 'bg-light text-dark' : 'bg-warning-subtle text-warning-emphasis');
+  }
+  var st = document.getElementById('atestAssStatus');
+  if(st) {
+    if(!salvo) st.innerHTML = 'Salve o atestado para liberar o anexo.';
+    else if(!AT.assinado) st.innerHTML = '<i class="bi bi-hourglass-split"></i> Aguardando o PDF assinado.';
+  }
+  document.getElementById('atestBtnAnexar').disabled = !salvo;
+  document.getElementById('atestBtnImprimirAss').disabled = !(salvo && AT.assinado);
+  document.getElementById('atestBtnEmail').disabled = !(salvo && AT.assinado);
+}
+
+function _lerArquivoBase64(file) {
+  return new Promise(function(ok, erro){
+    var fr = new FileReader();
+    fr.onload = function(){ ok(String(fr.result).split(',')[1] || ''); };
+    fr.onerror = function(){ erro(new Error('Não foi possível ler o arquivo.')); };
+    fr.readAsDataURL(file);
+  });
+}
+
+window.atestAnexarAssinado = async function() {
+  var f = document.getElementById('atestArqAss').files[0];
+  if(!AT.atestadoId) return;
+  if(!f) { Swal.fire({icon:'warning',title:'Escolha o PDF assinado',confirmButtonColor:'#0d6efd'}); return; }
+  if(f.size > 3*1024*1024) { Swal.fire({icon:'warning',title:'PDF muito grande',text:'O limite é 3 MB.',confirmButtonColor:'#0d6efd'}); return; }
+  try {
+    var b64 = await _lerArquivoBase64(f);
+    var r = await api({action:'anexar_assinado', id:AT.atestadoId}, 'POST', {arquivo_base64:b64});
+    if(!r || r.sucesso === false) throw new Error((r && r.erro) || 'Falha ao anexar.');
+    AT.assinado = true;
+    _atualizarAssinatura();
+    var st = document.getElementById('atestAssStatus');
+    st.innerHTML = '<i class="bi bi-patch-check-fill text-success"></i> PDF assinado anexado.'
+      + (r.cpf_confere === false ? '<div class="text-warning-emphasis mt-1"><i class="bi bi-exclamation-triangle"></i> Não encontrei o CPF do profissional na assinatura. Confira se assinou com a conta certa.</div>' : '')
+      + (r.cpf_confere === true ? ' <span class="text-success">CPF do profissional confere.</span>' : '');
+  } catch(e) {
+    Swal.fire({icon:'error',title:'Não foi possível anexar',text:e.message,confirmButtonColor:'#dc3545'});
+  }
+};
+
+window.atestImprimirAssinado = async function() {
+  if(!AT.atestadoId) return;
+  try {
+    var r = await fetch('/api/atestados?action=baixar_assinado&id=' + encodeURIComponent(AT.atestadoId));
+    if(!r.ok) throw new Error('Não foi possível abrir o PDF assinado.');
+    var url = URL.createObjectURL(await r.blob());
+    var w = window.open(url, '_blank');
+    if(!w) throw new Error('Libere pop-ups para abrir o PDF.');
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 60000);
+  } catch(e) {
+    Swal.fire({icon:'error',title:'Erro',text:e.message,confirmButtonColor:'#dc3545'});
+  }
+};
+
+window.atestEnviarEmail = async function() {
+  if(!AT.atestadoId || !AT.assinado) return;
+  var email = document.getElementById('atestPacEmail').value.trim();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    Swal.fire({icon:'warning',title:'Informe um e-mail válido',confirmButtonColor:'#0d6efd'});
+    return;
+  }
+  var c = await Swal.fire({icon:'question',title:'Enviar atestado?',text:'O PDF assinado será enviado para ' + email,
+    showCancelButton:true,confirmButtonText:'Enviar',cancelButtonText:'Cancelar',confirmButtonColor:'#198754'});
+  if(!c.isConfirmed) return;
+  var btn = document.getElementById('atestBtnEmail');
+  btn.disabled = true;
+  try {
+    var r = await api({action:'enviar_email', id:AT.atestadoId}, 'POST', {email:email});
+    if(!r || r.sucesso === false) throw new Error((r && r.erro) || 'Falha no envio.');
+    Swal.fire({icon:'success',title:'E-mail enviado!',timer:1600,showConfirmButton:false});
+  } catch(e) {
+    Swal.fire({icon:'error',title:'Não foi possível enviar',text:e.message,confirmButtonColor:'#dc3545'});
+  }
+  btn.disabled = false;
+};
+
 // ── Init ──────────────────────────────────────────────────────
 window.inicializarPaginaAtestados = atestInit;
 atestInit();
 
 })();
 </script>
-
-
