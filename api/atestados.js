@@ -9,14 +9,10 @@
 // POST ?action=gerar                             → salva atestado gerado
 // PATCH?id=X                                     → atualiza atestado
 // DELETE?id=X                                    → exclui atestado
-// POST ?action=anexar_assinado&id=X              → anexa o PDF assinado (gov.br) ao atestado
-// GET  ?action=baixar_assinado&id=X              → devolve o PDF assinado (para imprimir)
-// POST ?action=enviar_email&id=X                 → envia o PDF assinado por e-mail
+// POST ?action=enviar_email                      → envia por e-mail o PDF escolhido (body: email, arquivo_base64)
 
 import nodemailer from 'nodemailer';
 import {
-  SUPABASE_URL,
-  SERVICE_KEY,
   buscarConfig,
   sb,
   validarSessao,
@@ -37,40 +33,7 @@ const RE_HORA = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 const CHAVE_SENSIVEL = /(senha|pass|secret|token|api|smtp|email|key)/i;
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const BUCKET = 'atestados-assinados';
-const MAX_PDF_BYTES = 3 * 1024 * 1024; // limite do corpo na Vercel é ~4,5 MB (base64 incha 33%)
-
-// ── Storage privado do Supabase (só o servidor acessa, com a service key) ──
-async function storageEnviar(caminho, buffer) {
-  const r = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${caminho}`, {
-    method: 'POST',
-    headers: {
-      apikey: SERVICE_KEY,
-      Authorization: `Bearer ${SERVICE_KEY}`,
-      'Content-Type': 'application/pdf',
-      'x-upsert': 'true'
-    },
-    body: buffer
-  });
-  return r.ok;
-}
-
-async function storageBaixar(caminho) {
-  const r = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${caminho}`, {
-    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` }
-  });
-  if (!r.ok) return null;
-  return Buffer.from(await r.arrayBuffer());
-}
-
-async function storageApagar(caminho) {
-  try {
-    await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${caminho}`, {
-      method: 'DELETE',
-      headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` }
-    });
-  } catch { /* melhor esforço */ }
-}
+const MAX_PDF_BYTES = 3 * 1024 * 1024; // corpo da Vercel ~4,5 MB (base64 incha 33%)
 
 const falha = (res, status, erro) =>
   res.status(status).json({ sucesso: false, erro });
@@ -135,19 +98,6 @@ export default async function handler(req, res) {
 
   const isAdmin = String(sessao.perfil || '').trim().toUpperCase() === 'ADMIN';
   const meuId = Number(sessao.id_profissional);
-
-  // Carrega o atestado e confere se é do profissional logado (ADMIN vê todos)
-  async function carregarAtestadoDono(id) {
-    const r = await sb(
-      `atestados?id=eq.${id}&select=id,id_profissional,paciente_nome,tipo_atestado,pdf_assinado_path,pdf_assinado_cpf_confere&limit=1`
-    );
-    if (!r.ok) return { erro: 'Erro ao consultar o atestado.', status: 502 };
-    if (!Array.isArray(r.data) || !r.data.length) return { erro: 'Atestado não encontrado.', status: 404 };
-    if (!isAdmin && Number(r.data[0].id_profissional) !== meuId) {
-      return { erro: 'Este atestado pertence a outro profissional.', status: 403 };
-    }
-    return { row: r.data[0] };
-  }
 
   const { method } = req;
   const query = req.query || {};
@@ -250,22 +200,6 @@ export default async function handler(req, res) {
         return res.status(200).json(Array.from(mapa.values()).slice(0, 15));
       }
 
-      if (action === 'baixar_assinado') {
-        const id = idValido(query.id);
-        if (!id) return res.status(400).json({ erro: 'id inválido.' });
-
-        const at = await carregarAtestadoDono(id);
-        if (at.erro) return falha(res, at.status, at.erro);
-        if (!at.row.pdf_assinado_path) return falha(res, 404, 'Este atestado ainda não tem PDF assinado.');
-
-        const pdf = await storageBaixar(at.row.pdf_assinado_path);
-        if (!pdf) return falha(res, 502, 'Não foi possível ler o PDF assinado.');
-
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `inline; filename="atestado-${id}.pdf"`);
-        return res.status(200).send(pdf);
-      }
-
       return res.status(400).json({ erro: 'Parâmetro action inválido.' });
     }
 
@@ -346,15 +280,12 @@ export default async function handler(req, res) {
         return res.status(200).json({ sucesso: true, id: criado?.id, dados: criado });
       }
 
-      if (action === 'anexar_assinado') {
-        const id = idValido(query.id);
-        if (!id) return falha(res, 400, 'id inválido.');
-
-        const at = await carregarAtestadoDono(id);
-        if (at.erro) return falha(res, at.status, at.erro);
+      if (action === 'enviar_email') {
+        const email = String(corpoBruto?.email || '').trim().toLowerCase();
+        if (!EMAIL_REGEX.test(email) || email.length > 160) return falha(res, 400, 'E-mail inválido.');
 
         const b64 = String(corpoBruto?.arquivo_base64 || '');
-        if (!b64) return falha(res, 400, 'Arquivo não enviado.');
+        if (!b64) return falha(res, 400, 'Escolha o arquivo PDF.');
 
         const pdf = Buffer.from(b64, 'base64');
 
@@ -364,47 +295,6 @@ export default async function handler(req, res) {
         if (pdf.subarray(0, 5).toString('latin1') !== '%PDF-') {
           return falha(res, 400, 'O arquivo não é um PDF.');
         }
-
-        // Um PDF com assinatura digital sempre contém /ByteRange e /Sig
-        const texto = pdf.toString('latin1');
-        if (!texto.includes('/ByteRange') || !texto.includes('/Sig')) {
-          return falha(res, 400, 'Este PDF não parece estar assinado. Assine em assinador.iti.br e anexe o arquivo baixado de lá.');
-        }
-
-        // Confere (aviso, não bloqueia) se o CPF do profissional aparece no certificado
-        const prof = await sb(`usuarios?id_profissional=eq.${at.row.id_profissional}&select=cpf&limit=1`);
-        const cpf = String(prof.ok && prof.data?.[0]?.cpf || '').replace(/\D/g, '');
-        const cpfConfere = cpf.length === 11 ? texto.includes(cpf) : null;
-
-        const caminho = `${id}.pdf`;
-        if (!(await storageEnviar(caminho, pdf))) {
-          return falha(res, 502, 'Não foi possível guardar o PDF assinado.');
-        }
-
-        const up = await sb(`atestados?id=eq.${id}`, 'PATCH', {
-          pdf_assinado_path: caminho,
-          pdf_assinado_em: new Date().toISOString(),
-          pdf_assinado_cpf_confere: cpfConfere
-        }, { Prefer: 'return=minimal' });
-
-        if (!up.ok) return falha(res, 502, 'PDF guardado, mas não foi possível atualizar o atestado.');
-
-        return res.status(200).json({ sucesso: true, cpf_confere: cpfConfere });
-      }
-
-      if (action === 'enviar_email') {
-        const id = idValido(query.id);
-        if (!id) return falha(res, 400, 'id inválido.');
-
-        const at = await carregarAtestadoDono(id);
-        if (at.erro) return falha(res, at.status, at.erro);
-        if (!at.row.pdf_assinado_path) return falha(res, 400, 'Anexe o PDF assinado antes de enviar.');
-
-        const email = String(corpoBruto?.email || '').trim().toLowerCase();
-        if (!EMAIL_REGEX.test(email) || email.length > 160) return falha(res, 400, 'E-mail inválido.');
-
-        const pdf = await storageBaixar(at.row.pdf_assinado_path);
-        if (!pdf) return falha(res, 502, 'Não foi possível ler o PDF assinado.');
 
         const gmailUser = process.env.GMAIL_USER || await buscarConfig('email_cadastrado');
         const gmailPass = process.env.GMAIL_APP_PASSWORD || await buscarConfig('email_senha_api');
@@ -420,18 +310,13 @@ export default async function handler(req, res) {
             from: `"Online-Med" <${gmailUser}>`,
             to: email,
             subject: 'Seu atestado médico',
-            text: 'Olá! Segue em anexo o seu atestado médico, assinado digitalmente.\n\nPara conferir a assinatura, envie o PDF em https://validar.iti.gov.br',
+            text: 'Olá! Segue em anexo o seu atestado médico.',
             attachments: [{ filename: 'atestado.pdf', content: pdf, contentType: 'application/pdf' }]
           });
         } catch (e) {
           console.error('[api/atestados] envio:', e.message);
           return falha(res, 502, 'Não foi possível enviar o e-mail.');
         }
-
-        await sb(`atestados?id=eq.${id}`, 'PATCH', {
-          enviado_para: email,
-          enviado_em: new Date().toISOString()
-        }, { Prefer: 'return=minimal' });
 
         return res.status(200).json({ sucesso: true });
       }
@@ -454,9 +339,7 @@ export default async function handler(req, res) {
       }
 
       if (method === 'DELETE') {
-        const ant = await sb(`atestados?id=eq.${id}&select=pdf_assinado_path&limit=1`);
         const { ok } = await sb(`atestados?id=eq.${id}`, 'DELETE');
-        if (ok && ant.ok && ant.data?.[0]?.pdf_assinado_path) await storageApagar(ant.data[0].pdf_assinado_path);
         return ok ? res.status(200).json({ sucesso: true }) : falha(res, 502, 'Não foi possível excluir.');
       }
 
