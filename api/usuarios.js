@@ -14,10 +14,24 @@ import {
 
 // Nunca retornar senha ou outros segredos.
 const CAMPOS_USUARIO =
-  'id_profissional,nome,email,perfil,especialidade,crm,tem_agenda';
+  'id_profissional,nome,email,perfil,especialidade,crm,cpf,tem_agenda';
 
 const PERFIS = ['ADMIN', 'MEDICO', 'RECEPCAO', 'OUTROS'];
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Valida CPF (11 dígitos + dígitos verificadores)
+function cpfValido(cpf) {
+  if (!/^\d{11}$/.test(cpf) || /^(\d)\1{10}$/.test(cpf)) return false;
+
+  for (const t of [9, 10]) {
+    let soma = 0;
+    for (let i = 0; i < t; i++) soma += Number(cpf[i]) * (t + 1 - i);
+    const dv = ((soma * 10) % 11) % 10;
+    if (dv !== Number(cpf[t])) return false;
+  }
+
+  return true;
+}
 
 function responder(res, status, corpo) {
   return res.status(status).json(corpo);
@@ -59,6 +73,14 @@ function normalizarCampos(body, parcial) {
 
   if (tem('crm')) {
     dados.crm = String(body.crm ?? '').trim().slice(0, 30);
+  }
+
+  if (tem('cpf')) {
+    const cpf = String(body.cpf ?? '').replace(/\D/g, '');
+    if (cpf && !cpfValido(cpf)) {
+      return { erro: 'CPF inválido.' };
+    }
+    dados.cpf = cpf || null;
   }
 
   if (tem('tem_agenda')) {
