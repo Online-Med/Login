@@ -1,121 +1,230 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <h4>Manutenção de Usuários</h4>
-    <button class="btn btn-primary" onclick="novoUsuario()">
-        <i class="bi bi-person-plus me-2"></i>Novo Usuário
-    </button>
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item"><i class="bi bi-house-door-fill me-1"></i>INÍCIO</li>
+            <li class="breadcrumb-item">configurações</li>
+            <li class="breadcrumb-item active">CADASTRO DE USUÁRIO</li>
+        </ol>
+    </nav>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-secondary" onclick="cancelarUsuario()">
+            Cancelar
+        </button>
+        <button type="button" id="btnSalvarUsuario" class="btn btn-info text-white" onclick="salvarUsuario()">
+            <i class="bi bi-check-lg me-1"></i>Salvar Registro
+        </button>
+    </div>
 </div>
 
 <div class="card shadow-sm">
+    <div class="card-header bg-white">
+        <h5 class="mb-0 text-info">Identificação e Acesso</h5>
+    </div>
     <div class="card-body">
-        <table class="table table-hover">
-            <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>Nome</th>
-                    <th>Perfil</th>
-                    <th>Especialidade</th>
-                    <th>Agenda?</th>
-                    <th>CRM</th>
-                    <th>CPF</th>
-                    <th class="text-center">Ações</th>
-                </tr>
-            </thead>
-            <tbody id="tabelaUsuarios">
-            </tbody>
-        </table>
+        <div id="avisoNovoUsuario" class="alert alert-info d-none">
+            <i class="bi bi-info-circle me-1"></i>
+            Ao salvar, o acesso é criado no sistema e o usuário recebe um código por e-mail
+            para definir a própria senha.
+        </div>
+
+        <form id="formUsuario" onsubmit="return false;">
+            <div class="row g-3">
+                <div class="col-md-2">
+                    <label class="form-label fw-bold">ID Profissional</label>
+                    <input type="text" class="form-control bg-light" id="u_id" readonly>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label fw-bold">Nome Completo *</label>
+                    <input type="text" class="form-control" id="u_nome" maxlength="120" required>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label fw-bold">E-mail (Login) *</label>
+                    <input type="email" class="form-control" id="u_email" maxlength="160" required>
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label fw-bold">Perfil de Acesso</label>
+                    <select class="form-select" id="u_perfil">
+                        <option value="ADMIN">Administrador</option>
+                        <option value="MEDICO">Médico</option>
+                        <option value="RECEPCAO">Recepção</option>
+                        <option value="OUTROS">Outros</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-bold">Especialidade</label>
+                    <input type="text" class="form-control" id="u_especialidade" placeholder="Ex: Cardiologia" maxlength="80">
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label fw-bold">CPF <small class="text-muted fw-normal">(assinatura gov.br)</small></label>
+                    <input type="text" class="form-control" id="u_cpf" placeholder="000.000.000-00" maxlength="14" inputmode="numeric">
+                </div>
+
+                <div class="col-md-2">
+                    <label class="form-label fw-bold">CRM</label>
+                    <input type="text" class="form-control" id="u_crm" placeholder="000.000" maxlength="30">
+                </div>
+
+                <div class="col-md-3">
+                    <label class="form-label fw-bold d-block">Possui Agenda?</label>
+                    <div class="form-check form-switch mt-2">
+                        <input class="form-check-input" type="checkbox" id="u_agenda">
+                        <label class="form-check-label" for="u_agenda">Sim</label>
+                    </div>
+                </div>
+            </div>
+        </form>
     </div>
 </div>
 
 <script>
-// Escapa texto vindo do banco antes de usar em innerHTML (evita XSS armazenado)
-function escaparHtml(valor) {
-    return String(valor == null ? '' : valor).replace(/[&<>"']/g, function (c) {
-        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
+// ATENÇÃO: este script roda toda vez que a tela é aberta. Por isso usamos só
+// "function" no nível de cima (const/let repetidos dariam erro na 2ª abertura).
+
+function modoEdicaoUsuario() {
+    return Boolean(window.ehEdicaoUsuario && window.idUsuarioEdicao);
 }
 
-function mascararCpf(cpf) {
-    const d = String(cpf || '').replace(/\D/g, '');
-    return d.length === 11 ? '***.' + d.slice(3, 6) + '.' + d.slice(6, 9) + '-**' : '-';
-}
+// 1. INICIALIZAÇÃO
+async function inicializarCadastroUsuario() {
+    document.getElementById('u_nome').placeholder = 'Inserir nome do usuário';
 
-async function carregarUsuarios() {
-    const corpo = document.getElementById('tabelaUsuarios');
+    if (!modoEdicaoUsuario()) {
+        // Novo cadastro: nada é gravado no banco até clicar em "Salvar".
+        document.getElementById('u_id').placeholder = 'Gerado ao salvar';
+        document.getElementById('u_perfil').value = 'RECEPCAO';
+        document.getElementById('avisoNovoUsuario').classList.remove('d-none');
+        return;
+    }
 
     try {
-        const res = await fetch('/api/usuarios');
+        const res = await fetch('/api/usuarios?id=' + encodeURIComponent(window.idUsuarioEdicao));
         const json = await res.json();
 
-        if (!res.ok || !json.sucesso) {
-            corpo.innerHTML = '<tr><td colspan="8" class="text-danger text-center">' +
-                escaparHtml(json.erro || 'Não foi possível carregar os usuários.') + '</td></tr>';
-            return;
+        if (!res.ok || !json.sucesso || !json.usuario) {
+            throw new Error(json.erro || 'Usuário não encontrado');
         }
 
-        corpo.innerHTML = json.dados.map(function (u) {
-            const id = Number(u.id_profissional);
-            return '<tr>' +
-                '<td>' + id + '</td>' +
-                '<td>' + escaparHtml(u.nome) + '</td>' +
-                '<td><span class="badge bg-info">' + escaparHtml(u.perfil) + '</span></td>' +
-                '<td>' + escaparHtml(u.especialidade || '-') + '</td>' +
-                '<td>' + escaparHtml(u.tem_agenda) + '</td>' +
-                '<td>' + escaparHtml(u.crm || '-') + '</td>' +
-                '<td>' + escaparHtml(mascararCpf(u.cpf)) + '</td>' +
-                '<td class="text-center text-nowrap">' +
-                    '<button class="btn btn-sm btn-outline-primary me-1" title="Editar" onclick="editarUsuario(' + id + ')">' +
-                        '<i class="bi bi-pencil"></i>' +
-                    '</button>' +
-                    '<button class="btn btn-sm btn-outline-danger" title="Excluir" onclick="excluirUsuario(' + id + ', ' + JSON.stringify(u.nome || '').replace(/</g, '\\u003c').replace(/"/g, '&quot;') + ')">' +
-                        '<i class="bi bi-trash"></i>' +
-                    '</button>' +
-                '</td>' +
-            '</tr>';
-        }).join('');
+        const u = json.usuario;
+        document.getElementById('u_id').value = u.id_profissional;
+        document.getElementById('u_nome').value = u.nome || '';
+        document.getElementById('u_email').value = u.email || '';
+        document.getElementById('u_perfil').value = u.perfil || 'OUTROS';
+        document.getElementById('u_especialidade').value = u.especialidade || '';
+        document.getElementById('u_crm').value = u.crm || '';
+        document.getElementById('u_cpf').value = formatarCpf(u.cpf || '');
+        document.getElementById('u_agenda').checked = (u.tem_agenda === 'SIM');
     } catch (e) {
-        console.error(e);
-        corpo.innerHTML = '<tr><td colspan="8" class="text-danger text-center">Erro ao carregar usuários.</td></tr>';
+        console.error('Erro ao carregar dados:', e);
+        Swal.fire({
+            icon: 'error',
+            title: 'Ops!',
+            text: 'Não foi possível carregar os dados do usuário.',
+            confirmButtonColor: '#dc3545'
+        }).then(function () {
+            cancelarUsuario();
+        });
     }
 }
-carregarUsuarios();
 
-async function excluirUsuario(id, nome) {
-    const conf = await Swal.fire({
-        icon: 'warning',
-        title: 'Excluir usuário?',
-        text: nome + ' perderá o acesso ao sistema. Esta ação não pode ser desfeita.',
-        showCancelButton: true,
-        confirmButtonText: 'Excluir',
-        cancelButtonText: 'Cancelar',
-        confirmButtonColor: '#dc3545'
+function formatarCpf(v) {
+    const d = String(v || '').replace(/\D/g, '').slice(0, 11);
+    return d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+}
+document.getElementById('u_cpf').addEventListener('input', function () {
+    this.value = formatarCpf(this.value);
+});
+
+// 2. SALVAR (novo = POST, edição = PATCH)
+async function salvarUsuario() {
+    const edicao = modoEdicaoUsuario();
+    const dados = {
+        nome: document.getElementById('u_nome').value.trim(),
+        email: document.getElementById('u_email').value.trim(),
+        perfil: document.getElementById('u_perfil').value,
+        especialidade: document.getElementById('u_especialidade').value.trim(),
+        crm: document.getElementById('u_crm').value.trim(),
+        cpf: document.getElementById('u_cpf').value.replace(/\D/g, ''),
+        tem_agenda: document.getElementById('u_agenda').checked ? 'SIM' : 'NÃO'
+    };
+
+    if (!dados.nome || !dados.email) {
+        Swal.fire({
+            icon: 'warning',
+            title: 'Campos Obrigatórios',
+            text: 'Por favor, preencha o Nome e o E-mail antes de salvar.',
+            confirmButtonColor: '#0dcaf0'
+        });
+        return;
+    }
+
+    const botao = document.getElementById('btnSalvarUsuario');
+    botao.disabled = true;
+
+    Swal.fire({
+        title: 'Gravando dados...',
+        allowOutsideClick: false,
+        didOpen: function () { Swal.showLoading(); }
     });
 
-    if (!conf.isConfirmed) return;
-
     try {
-        const res = await fetch('/api/usuarios?id=' + encodeURIComponent(id), { method: 'DELETE' });
+        const url = edicao
+            ? '/api/usuarios?id=' + encodeURIComponent(window.idUsuarioEdicao)
+            : '/api/usuarios';
+
+        const res = await fetch(url, {
+            method: edicao ? 'PATCH' : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(dados)
+        });
+
         const json = await res.json().catch(function () { return {}; });
 
         if (!res.ok || !json.sucesso) {
-            throw new Error(json.erro || 'Não foi possível excluir o usuário.');
+            throw new Error(json.erro || 'Erro no servidor');
         }
 
-        Swal.fire({ icon: 'success', title: 'Usuário excluído', timer: 1300, showConfirmButton: false });
-        carregarUsuarios();
+        if (edicao) {
+            await Swal.fire({
+                icon: 'success',
+                title: 'Sucesso!',
+                text: 'Dados gravados com sucesso!',
+                timer: 2000,
+                showConfirmButton: false
+            });
+        } else {
+            await Swal.fire({
+                icon: 'success',
+                title: 'Usuário criado!',
+                text: json.convite_enviado
+                    ? 'Enviamos um código para o e-mail do usuário definir a senha.'
+                    : 'Peça ao usuário para clicar em "Esqueci minha senha" na tela de login e definir a senha.',
+                confirmButtonColor: '#0dcaf0'
+            });
+        }
+
+        window.ehEdicaoUsuario = false;
+        window.idUsuarioEdicao = null;
+        carregarConteudo('usuarios.html');
     } catch (e) {
-        Swal.fire({ icon: 'error', title: 'Erro', text: e.message, confirmButtonColor: '#dc3545' });
+        botao.disabled = false;
+        Swal.fire({
+            icon: 'error',
+            title: 'Ops!',
+            text: e.message || 'Ocorreu um erro ao salvar os dados.',
+            confirmButtonColor: '#dc3545'
+        });
+        console.error('Erro no fetch:', e);
     }
 }
 
-function novoUsuario() {
+// 3. CANCELAR (não há mais registro reserva para limpar)
+function cancelarUsuario() {
     window.ehEdicaoUsuario = false;
     window.idUsuarioEdicao = null;
-    carregarConteudo('cadastro_usuarios.html');
+    carregarConteudo('usuarios.html');
 }
 
-function editarUsuario(id) {
-    window.ehEdicaoUsuario = true;
-    window.idUsuarioEdicao = id;
-    carregarConteudo('cadastro_usuarios.html');
-}
+inicializarCadastroUsuario();
 </script>
