@@ -550,7 +550,7 @@ var VAR_CFG = {
   dias_extenso:     { label:'Dias por Extenso',    tipo:'text',  default:'(preenchido automaticamente)' },
   dias:             { label:'Dias (Licença)',      tipo:'number',default:'120' },
   semanas:          { label:'Semanas de Gestação', tipo:'text',  default:'39' },
-  periodo:          { label:'Período',             tipo:'select',opcoes:['manhã','tarde'], default:'tarde' },
+  periodo:          { label:'Período',             tipo:'select',opcoes:['manhã','tarde'], default:'manhã' },
   nome_acompanhante:{ label:'Nome do Acompanhante',tipo:'text',  default:'' },
 };
 
@@ -663,6 +663,7 @@ window.atestCarregarProf = async function() {
   try {
     AT.cfg = await api({action:'config', id_profissional:pid});
   } catch(e){ AT.cfg = {}; }
+  if(AT.tipoAtual) _renderCampos(AT.tipoAtual);
   var agData = window._atendimentoAgendaData;
   if(agData && agData.paciente_nome) {
     AT.pacData = { pcod: agData.paciente_id, Nome: agData.paciente_nome };
@@ -701,11 +702,25 @@ window.atestSelecionarTipo = function(tid) {
 };
 
 // ── Campos dinâmicos ──────────────────────────────────────────
+// Lê o texto configurado do atestado (ou o padrão) e devolve as variáveis {x} usadas,
+// na ordem em que aparecem. nome_paciente vem da busca; dias_extenso é calculado.
+function _varsDoTexto(tipo) {
+  var texto = (AT.cfg && AT.cfg[tipo.chave]) || tipo.default || '';
+  var achadas = [];
+  String(texto).replace(/\{([A-Za-z0-9_]+)\}/g, function(_, v){
+    if(achadas.indexOf(v) < 0) achadas.push(v);
+    return _;
+  });
+  // {dias_extenso} é calculado a partir de {quant_dias}: garante o campo de origem
+  if(achadas.indexOf('dias_extenso') >= 0 && achadas.indexOf('quant_dias') < 0) achadas.push('quant_dias');
+  return achadas.filter(function(v){ return v !== 'nome_paciente' && v !== 'dias_extenso'; });
+}
+
 function _renderCampos(tipo) {
   var container = document.getElementById('atestCampos');
-  var vars = (tipo.vars||[]).filter(function(v){ return v !== 'nome_paciente' && v !== 'dias_extenso'; });
+  var vars = _varsDoTexto(tipo);
   if(!vars.length) {
-    container.innerHTML = '<div class="text-muted small">Nenhum campo adicional para este tipo.</div>';
+    container.innerHTML = '<div class="text-muted small">Este texto não tem variáveis além do nome da paciente.</div>';
     return;
   }
   container.innerHTML = vars.map(function(v){
@@ -901,6 +916,15 @@ function _resolverVars(corpo, previewMode) {
 
   var aEl = document.getElementById('campo_nome_acompanhante');
   if(aEl) valores['nome_acompanhante'] = aEl.value;
+
+  // variáveis que não estão na lista fixa (criadas no texto da configuração): campo de texto livre
+  String(corpo).replace(/\{([A-Za-z0-9_]+)\}/g, function(m, v){
+    if(!(v in valores)) {
+      var el = document.getElementById('campo_' + v);
+      if(el) valores[v] = el.value;
+    }
+    return m;
+  });
 
   var resultado = corpo;
   Object.keys(valores).forEach(function(v){
