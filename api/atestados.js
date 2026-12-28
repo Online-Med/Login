@@ -5,7 +5,8 @@
 // GET  ?action=get&id=X                          → atestado por ID
 // GET  ?action=lista&paciente_id=X               → histórico de atestados do paciente
 // GET  ?action=buscar_paciente&termo=X           → busca por nome/pcod/cpf
-// GET  ?action=listar_cid&termo=&ordem=&dir=&pagina= → lista/pesquisa CID-10 (ordem: codigo|descricao)
+// GET  ?action=listar_cid&termo=&ordem=&dir=&pagina=&id_profissional=&so_fav= → lista CID-10 + favoritos do profissional
+// POST ?action=favorito_cid                      → body {id_profissional, codigo, favorito:true|false}
 // POST ?action=salvar_config                     → upsert em configuracoes
 // POST ?action=gerar                             → salva atestado gerado
 // PATCH?id=X                                     → atualiza atestado
@@ -33,6 +34,7 @@ const RE_HORA = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 // Estas chaves NUNCA saem nem entram por esta API.
 const CHAVE_SENSIVEL = /(senha|pass|secret|token|api|smtp|email|key)/i;
 
+const RE_CID = /^[A-Za-z0-9.\-]{1,12}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_PDF_BYTES = 3 * 1024 * 1024; // corpo da Vercel ~4,5 MB (base64 incha 33%)
 
@@ -201,18 +203,54 @@ export default async function handler(req, res) {
         return res.status(200).json(Array.from(mapa.values()).slice(0, 15));
       }
 
-      // Lista/pesquisa de CID-10 (tabela cid: codigo, descricao), com ordenação e paginação
+      // Lista/pesquisa de CID-10 (tabela cid: codigo, descricao), com ordenação, paginação e favoritos do profissional
       if (action === 'listar_cid') {
         const termo = String(query.termo || '').replace(/[*,()%_\\]/g, ' ').trim().slice(0, 60);
         const ordem = query.ordem === 'descricao' ? 'descricao' : 'codigo';
         const dir = query.dir === 'desc' ? 'desc' : 'asc';
         const tam = Math.min(Math.max(parseInt(query.tam, 10) || 50, 1), 100);
         const pagina = Math.max(parseInt(query.pagina, 10) || 1, 1);
+        const soFav = query.so_fav === '1';
+
+        // favoritos do profissional (só o próprio; ADMIN pode ver de qualquer um)
+        let favoritos = [];
+        const idp = idValido(query.id_profissional);
+        if (idp && (isAdmin || idp === meuId)) {
+          const rf = await sb(`cid_favoritos?id_profissional=eq.${idp}&select=codigo&limit=500`);
+          const codigos = (rf.ok && Array.isArray(rf.data) ? rf.data : [])
+            .map(r => String(r.codigo))
+            .filter(c => RE_CID.test(c));
+
+          if (codigos.length) {
+            const lista = codigos.map(c => `"${c}"`).join(',');
+            const rc = await sb(`cid?codigo=in.(${encodeURIComponent(lista)})&select=codigo,descricao`);
+            favoritos = (rc.ok && Array.isArray(rc.data) ? rc.data : []);
+          }
+        }
+
+        const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const t = norm(termo);
+        const favFiltrados = favoritos
+          .filter(c => !t || norm(c.codigo).includes(t) || norm(c.descricao).includes(t))
+          .sort((x, y) => {
+            const r = String(x[ordem]).localeCompare(String(y[ordem]), 'pt-BR');
+            return dir === 'desc' ? -r : r;
+          });
+        const setFav = new Set(favoritos.map(c => c.codigo));
+
+        if (soFav) {
+          return res.status(200).json({
+            favoritos: favFiltrados.map(c => ({ ...c, favorito: true })),
+            itens: [],
+            tem_mais: false,
+            pagina: 1
+          });
+        }
 
         let path = 'cid?select=codigo,descricao';
         if (termo) {
-          const t = encodeURIComponent(termo);
-          path += `&or=(codigo.ilike.*${t}*,descricao.ilike.*${t}*)`;
+          const te = encodeURIComponent(termo);
+          path += `&or=(codigo.ilike.*${te}*,descricao.ilike.*${te}*)`;
         }
         // pede 1 a mais só para saber se existe próxima página
         path += `&order=${ordem}.${dir}&limit=${tam + 1}&offset=${(pagina - 1) * tam}`;
@@ -221,7 +259,8 @@ export default async function handler(req, res) {
         const lista = ok && Array.isArray(data) ? data : [];
 
         return res.status(200).json({
-          itens: lista.slice(0, tam),
+          favoritos: pagina === 1 ? favFiltrados.map(c => ({ ...c, favorito: true })) : [],
+          itens: lista.slice(0, tam).map(c => ({ ...c, favorito: setFav.has(c.codigo) })),
           tem_mais: lista.length > tam,
           pagina
         });
@@ -305,6 +344,34 @@ export default async function handler(req, res) {
 
         const criado = Array.isArray(data) ? data[0] : data;
         return res.status(200).json({ sucesso: true, id: criado?.id, dados: criado });
+      }
+
+      if (action === 'favorito_cid') {
+        const idp = idValido(corpoBruto?.id_profissional);
+        const codigo = String(corpoBruto?.codigo || '').trim();
+
+        if (!idp || !RE_CID.test(codigo)) return falha(res, 400, 'Dados inválidos.');
+        if (!isAdmin && idp !== meuId) return falha(res, 403, 'Você só pode alterar os seus próprios favoritos.');
+
+        if (corpoBruto?.favorito === false) {
+          const { ok } = await sb(
+            `cid_favoritos?id_profissional=eq.${idp}&codigo=eq.${encodeURIComponent(codigo)}`,
+            'DELETE'
+          );
+          return ok ? res.status(200).json({ sucesso: true }) : falha(res, 502, 'Não foi possível remover o favorito.');
+        }
+
+        // confirma que o CID existe antes de favoritar
+        const ex = await sb(`cid?codigo=eq.${encodeURIComponent(codigo)}&select=codigo&limit=1`);
+        if (!ex.ok || !Array.isArray(ex.data) || !ex.data.length) return falha(res, 404, 'CID não encontrado.');
+
+        const { ok } = await sb(
+          'cid_favoritos',
+          'POST',
+          { id_profissional: idp, codigo },
+          { Prefer: 'resolution=ignore-duplicates,return=minimal' }
+        );
+        return ok ? res.status(200).json({ sucesso: true }) : falha(res, 502, 'Não foi possível salvar o favorito.');
       }
 
       if (action === 'enviar_email') {
