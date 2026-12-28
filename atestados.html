@@ -550,12 +550,21 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <div class="modal-body">
-        <input type="text" class="form-control atest-campo mb-3" id="atestCidFiltro"
-               placeholder="Filtrar por código ou descrição..." autocomplete="off"
-               oninput="atestCidFiltrar()">
+        <div class="d-flex gap-3 align-items-center mb-3 flex-wrap">
+          <input type="text" class="form-control atest-campo flex-grow-1" id="atestCidFiltro"
+                 placeholder="Filtrar por código ou descrição..." autocomplete="off"
+                 oninput="atestCidFiltrar()" style="min-width:240px;width:auto">
+          <div class="form-check form-switch mb-0">
+            <input class="form-check-input" type="checkbox" id="atestCidSoFav" onchange="atestCidFiltrar()">
+            <label class="form-check-label fw-semibold" for="atestCidSoFav" style="font-size:1rem">
+              <i class="bi bi-heart-fill text-danger"></i> Só favoritos
+            </label>
+          </div>
+        </div>
         <table class="table table-hover table-sm align-middle mb-2">
           <thead class="table-light">
             <tr>
+              <th style="width:44px"></th>
               <th style="width:22%;cursor:pointer" onclick="atestCidOrdenar('codigo')">
                 CID <span id="atestCidSetaCodigo"></span>
               </th>
@@ -565,12 +574,12 @@
             </tr>
           </thead>
           <tbody id="atestCidTabela">
-            <tr><td colspan="2" class="text-center text-muted py-4">Carregando...</td></tr>
+            <tr><td colspan="3" class="text-center text-muted py-4">Carregando...</td></tr>
           </tbody>
         </table>
       </div>
       <div class="modal-footer py-2 justify-content-between">
-        <small class="text-muted">Clique em uma linha para escolher. Clique em <b>CID</b> ou <b>Descrição</b> para ordenar.</small>
+        <small class="text-muted">Clique na linha para escolher e no <i class="bi bi-heart-fill text-danger"></i> para favoritar. Clique em <b>CID</b> ou <b>Descrição</b> para ordenar.</small>
         <div class="btn-group">
           <button type="button" class="btn btn-outline-secondary" id="atestCidAnt" onclick="atestCidPagina(-1)">
             <i class="bi bi-chevron-left"></i>
@@ -988,11 +997,12 @@ window.atestLimparCID = function() {
   document.getElementById('atestCidBusca').value = '';
 };
 
-// ── Lista de CID-10 (janela com ordenação) ────────────────────
-var CIDLISTA = { ordem:'codigo', dir:'asc', pagina:1, itens:[], tmr:null };
+// ── Lista de CID-10 (janela com ordenação e favoritos) ────────
+var CIDLISTA = { ordem:'codigo', dir:'asc', pagina:1, linhas:[], tmr:null };
 
 window.atestAbrirListaCID = function() {
   document.getElementById('atestCidFiltro').value = '';
+  document.getElementById('atestCidSoFav').checked = false;
   CIDLISTA.pagina = 1;
   var el = document.getElementById('atestModalCid');
   if(typeof abrirModal === 'function') abrirModal('atestModalCid');
@@ -1019,38 +1029,80 @@ window.atestCidPagina = function(delta) {
   _carregarListaCID();
 };
 
+function _linhaCid(c, i) {
+  var cor = c.favorito ? 'text-danger' : 'text-secondary';
+  var ico = c.favorito ? 'bi-heart-fill' : 'bi-heart';
+  return '<tr style="cursor:pointer" onclick="atestEscolherCidLista('+i+')">'
+    +'<td class="text-center"><i class="bi '+ico+' '+cor+'" style="font-size:1.2rem" '
+      +'title="'+(c.favorito ? 'Remover dos favoritos' : 'Adicionar aos favoritos')+'" '
+      +'onclick="atestToggleFavCid('+i+', event)"></i></td>'
+    +'<td class="fw-bold">'+esc(c.codigo)+'</td><td>'+esc(c.descricao)+'</td></tr>';
+}
+
 async function _carregarListaCID() {
   var tb = document.getElementById('atestCidTabela');
-  tb.innerHTML = '<tr><td colspan="2" class="text-center text-muted py-4">Carregando...</td></tr>';
+  tb.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-4">Carregando...</td></tr>';
   document.getElementById('atestCidSetaCodigo').textContent =
     CIDLISTA.ordem === 'codigo' ? (CIDLISTA.dir === 'asc' ? '▲' : '▼') : '';
   document.getElementById('atestCidSetaDescricao').textContent =
     CIDLISTA.ordem === 'descricao' ? (CIDLISTA.dir === 'asc' ? '▲' : '▼') : '';
+  var soFav = document.getElementById('atestCidSoFav').checked;
   try {
     var r = await api({
       action:'listar_cid',
       termo: document.getElementById('atestCidFiltro').value.trim(),
-      ordem: CIDLISTA.ordem, dir: CIDLISTA.dir, pagina: CIDLISTA.pagina, tam: 50
+      ordem: CIDLISTA.ordem, dir: CIDLISTA.dir, pagina: CIDLISTA.pagina, tam: 50,
+      id_profissional: AT.profId || '', so_fav: soFav ? '1' : ''
     });
-    CIDLISTA.itens = Array.isArray(r.itens) ? r.itens : [];
-    if(!CIDLISTA.itens.length) {
-      tb.innerHTML = '<tr><td colspan="2" class="text-center text-muted py-4">Nenhum CID encontrado.</td></tr>';
-    } else {
-      tb.innerHTML = CIDLISTA.itens.map(function(c, i){
-        return '<tr style="cursor:pointer" onclick="atestEscolherCidLista('+i+')">'
-          +'<td class="fw-bold">'+esc(c.codigo)+'</td><td>'+esc(c.descricao)+'</td></tr>';
-      }).join('');
+    var favs = Array.isArray(r.favoritos) ? r.favoritos : [];
+    var itens = Array.isArray(r.itens) ? r.itens : [];
+    CIDLISTA.linhas = favs.concat(itens);
+
+    var html = '';
+    if(favs.length) {
+      html += '<tr class="table-light"><td colspan="3" class="fw-bold text-danger">'
+        +'<i class="bi bi-heart-fill"></i> Favoritos</td></tr>';
+      html += favs.map(function(c, k){ return _linhaCid(c, k); }).join('');
     }
+    if(itens.length) {
+      if(favs.length) html += '<tr class="table-light"><td colspan="3" class="fw-bold text-muted">Todos os CIDs</td></tr>';
+      html += itens.map(function(c, k){ return _linhaCid(c, favs.length + k); }).join('');
+    }
+    if(!html) {
+      html = '<tr><td colspan="3" class="text-center text-muted py-4">'
+        + (soFav ? 'Você ainda não tem CIDs favoritos. Clique no coração de um CID para favoritar.' : 'Nenhum CID encontrado.')
+        + '</td></tr>';
+    }
+    tb.innerHTML = html;
     document.getElementById('atestCidPagTxt').textContent = 'Página ' + CIDLISTA.pagina;
-    document.getElementById('atestCidAnt').disabled = CIDLISTA.pagina <= 1;
-    document.getElementById('atestCidProx').disabled = !r.tem_mais;
+    document.getElementById('atestCidAnt').disabled = CIDLISTA.pagina <= 1 || soFav;
+    document.getElementById('atestCidProx').disabled = !r.tem_mais || soFav;
   } catch(e) {
-    tb.innerHTML = '<tr><td colspan="2" class="text-center text-danger py-4">Erro ao carregar a lista.</td></tr>';
+    tb.innerHTML = '<tr><td colspan="3" class="text-center text-danger py-4">Erro ao carregar a lista.</td></tr>';
   }
 }
 
+window.atestToggleFavCid = async function(i, ev) {
+  if(ev) ev.stopPropagation();
+  var c = CIDLISTA.linhas[i];
+  if(!c) return;
+  if(!AT.profId) {
+    Swal.fire({icon:'warning',title:'Selecione o profissional',text:'Os favoritos são de cada médico.',confirmButtonColor:'#0d6efd',target:document.getElementById('atestModalCid')});
+    return;
+  }
+  try {
+    var r = await api({action:'favorito_cid'}, 'POST', {
+      id_profissional: parseInt(AT.profId), codigo: c.codigo, favorito: !c.favorito
+    });
+    if(!r || r.sucesso === false) throw new Error((r && r.erro) || 'Falha ao salvar o favorito.');
+    _carregarListaCID();
+  } catch(e) {
+    Swal.fire({icon:'error',title:'Erro',text:e.message,confirmButtonColor:'#dc3545',target:document.getElementById('atestModalCid')});
+  }
+};
+
 window.atestEscolherCidLista = function(i) {
-  var c = CIDLISTA.itens[i];
+  var c = CIDLISTA.linhas[i];
   if(!c) return;
   atestSelecionarCID(c.codigo, c.descricao);
   var el = document.getElementById('atestModalCid');
