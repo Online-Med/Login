@@ -5,6 +5,7 @@
 // GET  ?action=get&id=X                          → atestado por ID
 // GET  ?action=lista&paciente_id=X               → histórico de atestados do paciente
 // GET  ?action=buscar_paciente&termo=X           → busca por nome/pcod/cpf
+// GET  ?action=listar_cid&termo=&ordem=&dir=&pagina= → lista/pesquisa CID-10 (ordem: codigo|descricao)
 // POST ?action=salvar_config                     → upsert em configuracoes
 // POST ?action=gerar                             → salva atestado gerado
 // PATCH?id=X                                     → atualiza atestado
@@ -198,6 +199,32 @@ export default async function handler(req, res) {
         });
 
         return res.status(200).json(Array.from(mapa.values()).slice(0, 15));
+      }
+
+      // Lista/pesquisa de CID-10 (tabela cid: codigo, descricao), com ordenação e paginação
+      if (action === 'listar_cid') {
+        const termo = String(query.termo || '').replace(/[*,()%_\\]/g, ' ').trim().slice(0, 60);
+        const ordem = query.ordem === 'descricao' ? 'descricao' : 'codigo';
+        const dir = query.dir === 'desc' ? 'desc' : 'asc';
+        const tam = Math.min(Math.max(parseInt(query.tam, 10) || 50, 1), 100);
+        const pagina = Math.max(parseInt(query.pagina, 10) || 1, 1);
+
+        let path = 'cid?select=codigo,descricao';
+        if (termo) {
+          const t = encodeURIComponent(termo);
+          path += `&or=(codigo.ilike.*${t}*,descricao.ilike.*${t}*)`;
+        }
+        // pede 1 a mais só para saber se existe próxima página
+        path += `&order=${ordem}.${dir}&limit=${tam + 1}&offset=${(pagina - 1) * tam}`;
+
+        const { ok, data } = await sb(path);
+        const lista = ok && Array.isArray(data) ? data : [];
+
+        return res.status(200).json({
+          itens: lista.slice(0, tam),
+          tem_mais: lista.length > tam,
+          pagina
+        });
       }
 
       return res.status(400).json({ erro: 'Parâmetro action inválido.' });
