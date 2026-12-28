@@ -121,45 +121,61 @@
   }
 
 
-  /* ── Campos de preenchimento: bem visíveis (uso por pessoa idosa) ── */
+  /* ── Campos de preenchimento: bem visíveis, visual limpo ───────── */
   .atest-campo,
   #atestCampos .form-control,
   #atestCampos .form-select,
   #atestBuscaPac,
   #atestCidBusca {
-    font-size: 1.15rem !important;
-    color: #000 !important;
-    background-color: #fffbe6 !important;
-    border: 2px solid #0d6efd !important;
-    border-radius: 8px !important;
+    font-size: 1.1rem !important;
+    color: #111 !important;
+    background-color: #f3f8ff !important;
+    border: 2px solid #9ec5fe !important;
+    border-radius: 10px !important;
     padding: 10px 14px !important;
     height: auto !important;
+    transition: border-color .15s, box-shadow .15s, background-color .15s;
   }
+  .atest-campo:hover,
+  #atestCampos .form-control:hover,
+  #atestCampos .form-select:hover,
+  #atestBuscaPac:hover,
+  #atestCidBusca:hover { border-color: #6ea8fe !important; }
   .atest-campo:focus,
   #atestCampos .form-control:focus,
   #atestCampos .form-select:focus,
   #atestBuscaPac:focus,
   #atestCidBusca:focus {
     background-color: #fff !important;
-    border-color: #0a58ca !important;
-    box-shadow: 0 0 0 .3rem rgba(13, 110, 253, .30) !important;
+    border-color: #0d6efd !important;
+    box-shadow: 0 0 0 .25rem rgba(13, 110, 253, .18) !important;
   }
   .atest-campo::placeholder,
   #atestBuscaPac::placeholder,
-  #atestCidBusca::placeholder { color: #6c757d; opacity: 1; }
+  #atestCidBusca::placeholder { color: #8a94a3; opacity: 1; }
 
   #atestCampos label,
   .atest-label-grande {
     display: block;
-    font-size: 1.1rem !important;
-    font-weight: 700 !important;
-    color: #1a1a1a !important;
+    font-size: 1.05rem !important;
+    font-weight: 600 !important;
+    color: #212529 !important;
     margin-bottom: 6px;
   }
-  #atestCampos .form-text { font-size: .9rem !important; color: #495057 !important; }
-  #atestPacNome { font-size: 1.1rem !important; }
-  #atestPacSub { font-size: .9rem !important; color: #343a40 !important; }
-  .card-header.small { font-size: 1.05rem !important; color: #1a1a1a; }
+  .atest-dica { font-size: .85rem; font-weight: 400; color: #6c757d; margin-left: 4px; }
+  #atestCampos .form-text { font-size: .85rem !important; color: #6c757d !important; }
+  #atestPacNome { font-size: 1.05rem !important; }
+  #atestPacSub { font-size: .85rem !important; color: #495057 !important; }
+  .card-header.small { font-size: 1rem !important; color: #212529; }
+
+  /* bloco do e-mail, com espaço maior em volta */
+  .atest-email-bloco {
+    background: #fff;
+    border-radius: 10px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .08);
+    padding: 22px 20px 24px;
+    margin: 28px 0;
+  }
   .atest-prof-btns .btn { font-size: 1.05rem; padding: 10px 16px; }
 
   /* ── Autocomplete paciente ────────────────────────────────────── */
@@ -469,6 +485,16 @@
 
 
     
+    <!-- E-mail da paciente -->
+    <div class="atest-email-bloco">
+      <label class="atest-label-grande" for="atestPacEmail">
+        <i class="bi bi-envelope-fill text-primary"></i> E-mail da paciente
+        <span class="atest-dica">(vem do cadastro; pode trocar)</span>
+      </label>
+      <input type="email" class="form-control atest-campo" id="atestPacEmail"
+             placeholder="paciente@email.com" maxlength="160" autocomplete="off">
+    </div>
+
     <!-- Enviar PDF por e-mail -->
 
 
@@ -479,7 +505,7 @@
         <i class="bi bi-send text-success"></i> Enviar PDF por e-mail
       </div>
       <div class="card-body py-3 px-3 small">
-        <div class="text-muted mb-2">Destino: o e-mail da paciente, no campo abaixo do preview.</div>
+        <div class="text-muted mb-2">Destino: o e-mail da paciente, no campo acima.</div>
         <div class="input-group input-group-sm">
           <input type="file" class="form-control" id="atestArqEmail" accept="application/pdf,.pdf">
           <button class="btn btn-success" id="atestBtnEmail" onclick="atestEnviarEmail()">
@@ -503,18 +529,6 @@
         <i class="bi bi-file-earmark-medical fs-1 d-block mb-2 opacity-25"></i>
         Preencha os campos e clique em <strong>Gerar Preview</strong>
       </div>
-
-    <!-- E-mail da paciente (abaixo do preview) -->
-    <div class="card border-0 shadow-sm mt-4">
-      <div class="card-body py-4 px-4">
-        <label class="atest-label-grande" for="atestPacEmail">
-          <i class="bi bi-envelope-fill text-primary"></i> E-mail da paciente
-          <span class="text-muted fw-normal" style="font-size:.9rem">(vem do cadastro; pode trocar)</span>
-        </label>
-        <input type="email" class="form-control atest-campo" id="atestPacEmail"
-               placeholder="paciente@email.com" maxlength="160" autocomplete="off">
-      </div>
-    </div>
     </div>
   </div>
 
