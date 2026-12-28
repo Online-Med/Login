@@ -448,7 +448,10 @@
       <div class="card-body py-2 px-3">
         <div class="at-pac-wrap">
           <div class="input-group input-group-sm">
-            <span class="input-group-text" style="font-size:.72rem">CID-10</span>
+            <button type="button" class="btn btn-outline-primary fw-bold" onclick="atestAbrirListaCID()"
+                    title="Abrir a lista de CID-10" style="font-size:.85rem">
+              <i class="bi bi-list-ul"></i> CID-10
+            </button>
             <input type="text" class="form-control form-control-sm" id="atestCidBusca"
                    placeholder="Buscar por código ou descrição..."
                    oninput="atestBuscarCID(this.value)" autocomplete="off">
@@ -462,7 +465,7 @@
           <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle" id="atestCidTag">—</span>
           <input type="hidden" id="atestCidCod">
         </div>
-        <div class="form-text small mt-1">Se informado, aparece no rodapé do atestado.</div>
+        <div class="form-text small mt-1">Digite para buscar, ou clique em <b>CID-10</b> para abrir a lista. Se informado, aparece no atestado.</div>
       </div>
     </div>
     
@@ -537,6 +540,50 @@
   
 </div><!-- /row -->
 
+<!-- ═══ MODAL: LISTA DE CID-10 ════════════════════════════════════ -->
+<div class="modal fade" id="atestModalCid" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h5 class="modal-title"><i class="bi bi-hospital text-danger"></i> Escolher CID-10</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="text" class="form-control atest-campo mb-3" id="atestCidFiltro"
+               placeholder="Filtrar por código ou descrição..." autocomplete="off"
+               oninput="atestCidFiltrar()">
+        <table class="table table-hover table-sm align-middle mb-2">
+          <thead class="table-light">
+            <tr>
+              <th style="width:22%;cursor:pointer" onclick="atestCidOrdenar('codigo')">
+                CID <span id="atestCidSetaCodigo"></span>
+              </th>
+              <th style="cursor:pointer" onclick="atestCidOrdenar('descricao')">
+                Descrição <span id="atestCidSetaDescricao"></span>
+              </th>
+            </tr>
+          </thead>
+          <tbody id="atestCidTabela">
+            <tr><td colspan="2" class="text-center text-muted py-4">Carregando...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="modal-footer py-2 justify-content-between">
+        <small class="text-muted">Clique em uma linha para escolher. Clique em <b>CID</b> ou <b>Descrição</b> para ordenar.</small>
+        <div class="btn-group">
+          <button type="button" class="btn btn-outline-secondary" id="atestCidAnt" onclick="atestCidPagina(-1)">
+            <i class="bi bi-chevron-left"></i>
+          </button>
+          <span class="btn btn-light disabled" id="atestCidPagTxt">Página 1</span>
+          <button type="button" class="btn btn-outline-secondary" id="atestCidProx" onclick="atestCidPagina(1)">
+            <i class="bi bi-chevron-right"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ═══ ÁREA DE IMPRESSÃO A4 ══════════════════════════════════════ -->
 <div id="atestPrintArea"></div>
 
@@ -610,7 +657,7 @@ var VAR_CFG = {
   dias_extenso:     { label:'Dias por Extenso',    tipo:'text',  default:'(preenchido automaticamente)' },
   dias:             { label:'Dias (Licença)',      tipo:'number',default:'120' },
   semanas:          { label:'Semanas de Gestação', tipo:'text',  default:'39' },
-  periodo:          { label:'Período',             tipo:'select',opcoes:['manhã','tarde'], default:'manhã' },
+  periodo:          { label:'Período',             tipo:'select',opcoes:['manhã','tarde'], default:'tarde' },
   nome_acompanhante:{ label:'Nome do Acompanhante',tipo:'text',  default:'' },
 };
 
@@ -902,9 +949,8 @@ window.atestBuscarCID = function(v) {
   if(!v || v.length < 2) { drop.classList.add('d-none'); return; }
   AT.buscarCidTmr = setTimeout(async function(){
     try {
-      var r = await fetch('/api/configuracoes?action=buscar_cid&termo=' + encodeURIComponent(v));
-      var data = await r.json();
-      var lista = Array.isArray(data) ? data : [];
+      var data = await api({action:'listar_cid', termo:v, tam:10});
+      var lista = Array.isArray(data.itens) ? data.itens : [];
       if(!lista.length) {
         drop.innerHTML='<div class="dd-item text-muted">Nenhum CID encontrado</div>';
       } else {
@@ -933,6 +979,76 @@ window.atestLimparCID = function() {
   AT.cidList = [];
   _renderizarCidsSelecionados();
   document.getElementById('atestCidBusca').value = '';
+};
+
+// ── Lista de CID-10 (janela com ordenação) ────────────────────
+var CIDLISTA = { ordem:'codigo', dir:'asc', pagina:1, itens:[], tmr:null };
+
+window.atestAbrirListaCID = function() {
+  document.getElementById('atestCidFiltro').value = '';
+  CIDLISTA.pagina = 1;
+  var el = document.getElementById('atestModalCid');
+  if(typeof abrirModal === 'function') abrirModal('atestModalCid');
+  else bootstrap.Modal.getOrCreateInstance(el).show();
+  _carregarListaCID();
+};
+
+window.atestCidFiltrar = function() {
+  if(CIDLISTA.tmr) clearTimeout(CIDLISTA.tmr);
+  CIDLISTA.tmr = setTimeout(function(){ CIDLISTA.pagina = 1; _carregarListaCID(); }, 300);
+};
+
+window.atestCidOrdenar = function(campo) {
+  if(CIDLISTA.ordem === campo) CIDLISTA.dir = CIDLISTA.dir === 'asc' ? 'desc' : 'asc';
+  else { CIDLISTA.ordem = campo; CIDLISTA.dir = 'asc'; }
+  CIDLISTA.pagina = 1;
+  _carregarListaCID();
+};
+
+window.atestCidPagina = function(delta) {
+  var n = CIDLISTA.pagina + delta;
+  if(n < 1) return;
+  CIDLISTA.pagina = n;
+  _carregarListaCID();
+};
+
+async function _carregarListaCID() {
+  var tb = document.getElementById('atestCidTabela');
+  tb.innerHTML = '<tr><td colspan="2" class="text-center text-muted py-4">Carregando...</td></tr>';
+  document.getElementById('atestCidSetaCodigo').textContent =
+    CIDLISTA.ordem === 'codigo' ? (CIDLISTA.dir === 'asc' ? '▲' : '▼') : '';
+  document.getElementById('atestCidSetaDescricao').textContent =
+    CIDLISTA.ordem === 'descricao' ? (CIDLISTA.dir === 'asc' ? '▲' : '▼') : '';
+  try {
+    var r = await api({
+      action:'listar_cid',
+      termo: document.getElementById('atestCidFiltro').value.trim(),
+      ordem: CIDLISTA.ordem, dir: CIDLISTA.dir, pagina: CIDLISTA.pagina, tam: 50
+    });
+    CIDLISTA.itens = Array.isArray(r.itens) ? r.itens : [];
+    if(!CIDLISTA.itens.length) {
+      tb.innerHTML = '<tr><td colspan="2" class="text-center text-muted py-4">Nenhum CID encontrado.</td></tr>';
+    } else {
+      tb.innerHTML = CIDLISTA.itens.map(function(c, i){
+        return '<tr style="cursor:pointer" onclick="atestEscolherCidLista('+i+')">'
+          +'<td class="fw-bold">'+esc(c.codigo)+'</td><td>'+esc(c.descricao)+'</td></tr>';
+      }).join('');
+    }
+    document.getElementById('atestCidPagTxt').textContent = 'Página ' + CIDLISTA.pagina;
+    document.getElementById('atestCidAnt').disabled = CIDLISTA.pagina <= 1;
+    document.getElementById('atestCidProx').disabled = !r.tem_mais;
+  } catch(e) {
+    tb.innerHTML = '<tr><td colspan="2" class="text-center text-danger py-4">Erro ao carregar a lista.</td></tr>';
+  }
+}
+
+window.atestEscolherCidLista = function(i) {
+  var c = CIDLISTA.itens[i];
+  if(!c) return;
+  atestSelecionarCID(c.codigo, c.descricao);
+  var el = document.getElementById('atestModalCid');
+  var inst = window.bootstrap && bootstrap.Modal.getInstance(el);
+  if(inst) inst.hide();
 };
 
 // ── Resolver variáveis no template ────────────────────────────
