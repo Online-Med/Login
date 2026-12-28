@@ -687,14 +687,19 @@ async function api(params, method, body) {
 
 function _hoje(){ return new Date().toISOString().split('T')[0]; }
 
+// Arredonda para baixo na meia hora: 14:13 → 14:00 · 16:35 → 16:30 · 17:58 → 17:30
+function _meiaHoraAnterior(d) {
+  var h = d.getHours(), m = d.getMinutes() < 30 ? 0 : 30;
+  return String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0');
+}
+
 function _horaChegada() {
   var ag = window._atendimentoAgendaData;
   if(ag && ag.hora_chegada) {
     var d = new Date(ag.hora_chegada);
-    return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+    if(!isNaN(d.getTime())) return _meiaHoraAnterior(d);
   }
-  var now = new Date();
-  return String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
+  return _meiaHoraAnterior(new Date());
 }
 
 function _proximaHoraCheia() {
