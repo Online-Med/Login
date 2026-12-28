@@ -120,6 +120,48 @@
     background: #fff8f8 !important;
   }
 
+
+  /* ── Campos de preenchimento: bem visíveis (uso por pessoa idosa) ── */
+  .atest-campo,
+  #atestCampos .form-control,
+  #atestCampos .form-select,
+  #atestBuscaPac,
+  #atestCidBusca {
+    font-size: 1.15rem !important;
+    color: #000 !important;
+    background-color: #fffbe6 !important;
+    border: 2px solid #0d6efd !important;
+    border-radius: 8px !important;
+    padding: 10px 14px !important;
+    height: auto !important;
+  }
+  .atest-campo:focus,
+  #atestCampos .form-control:focus,
+  #atestCampos .form-select:focus,
+  #atestBuscaPac:focus,
+  #atestCidBusca:focus {
+    background-color: #fff !important;
+    border-color: #0a58ca !important;
+    box-shadow: 0 0 0 .3rem rgba(13, 110, 253, .30) !important;
+  }
+  .atest-campo::placeholder,
+  #atestBuscaPac::placeholder,
+  #atestCidBusca::placeholder { color: #6c757d; opacity: 1; }
+
+  #atestCampos label,
+  .atest-label-grande {
+    display: block;
+    font-size: 1.1rem !important;
+    font-weight: 700 !important;
+    color: #1a1a1a !important;
+    margin-bottom: 6px;
+  }
+  #atestCampos .form-text { font-size: .9rem !important; color: #495057 !important; }
+  #atestPacNome { font-size: 1.1rem !important; }
+  #atestPacSub { font-size: .9rem !important; color: #343a40 !important; }
+  .card-header.small { font-size: 1.05rem !important; color: #1a1a1a; }
+  .atest-prof-btns .btn { font-size: 1.05rem; padding: 10px 16px; }
+
   /* ── Autocomplete paciente ────────────────────────────────────── */
   .at-pac-drop {
     position: absolute;
@@ -411,7 +453,7 @@
 
 
   <!-- Botões -->
-    <div class="d-flex gap-2">
+    <div class="d-flex gap-2 atest-prof-btns mb-3">
       <button class="btn btn-primary flex-grow-1" onclick="atestGerar()">
         <i class="bi bi-eye-fill"></i> Gerar Preview
       </button>
@@ -430,14 +472,6 @@
     <!-- Enviar PDF por e-mail -->
 
 
-    <div class="mt-2">
-          <label class="form-label small fw-bold mb-1" for="atestPacEmail">
-            <i class="bi bi-envelope"></i> E-mail da paciente
-            <span class="text-muted fw-normal">(vem do cadastro; pode trocar)</span>
-          </label>
-          <input type="email" class="form-control form-control-sm" id="atestPacEmail"
-                 placeholder="paciente@email.com" maxlength="160" autocomplete="off">
-        </div>
 
     
         <div class="card border-0 shadow-sm mb-3" id="atestEmailCard">
@@ -445,7 +479,7 @@
         <i class="bi bi-send text-success"></i> Enviar PDF por e-mail
       </div>
       <div class="card-body py-3 px-3 small">
-        <div class="text-muted mb-2">Destino: o e-mail da paciente, no campo acima.</div>
+        <div class="text-muted mb-2">Destino: o e-mail da paciente, no campo abaixo do preview.</div>
         <div class="input-group input-group-sm">
           <input type="file" class="form-control" id="atestArqEmail" accept="application/pdf,.pdf">
           <button class="btn btn-success" id="atestBtnEmail" onclick="atestEnviarEmail()">
@@ -469,6 +503,18 @@
         <i class="bi bi-file-earmark-medical fs-1 d-block mb-2 opacity-25"></i>
         Preencha os campos e clique em <strong>Gerar Preview</strong>
       </div>
+
+    <!-- E-mail da paciente (abaixo do preview) -->
+    <div class="card border-0 shadow-sm mt-4">
+      <div class="card-body py-4 px-4">
+        <label class="atest-label-grande" for="atestPacEmail">
+          <i class="bi bi-envelope-fill text-primary"></i> E-mail da paciente
+          <span class="text-muted fw-normal" style="font-size:.9rem">(vem do cadastro; pode trocar)</span>
+        </label>
+        <input type="email" class="form-control atest-campo" id="atestPacEmail"
+               placeholder="paciente@email.com" maxlength="160" autocomplete="off">
+      </div>
+    </div>
     </div>
   </div>
 
@@ -550,7 +596,7 @@ var VAR_CFG = {
   dias_extenso:     { label:'Dias por Extenso',    tipo:'text',  default:'(preenchido automaticamente)' },
   dias:             { label:'Dias (Licença)',      tipo:'number',default:'120' },
   semanas:          { label:'Semanas de Gestação', tipo:'text',  default:'39' },
-  periodo:          { label:'Período',             tipo:'select',opcoes:['manhã','tarde'], default:'tarde' },
+  periodo:          { label:'Período',             tipo:'select',opcoes:['manhã','tarde'], default:'manhã' },
   nome_acompanhante:{ label:'Nome do Acompanhante',tipo:'text',  default:'' },
 };
 
