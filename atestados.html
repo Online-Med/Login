@@ -499,13 +499,13 @@ var TIPOS = [
   {
     id:'periodo_repouso', label:'Período c/ Repouso', cor:'#6f42c1',
     chave:'atestado_corpo_periodo_repouso',
-    vars:['nome_paciente','data'],
+    vars:['nome_paciente','data','periodo'],
     default:'A paciente {nome_paciente}, compareceu neste serviço para consulta médica no dia {data} e deverá permanecer o resto do dia em repouso.'
   },
   {
     id:'periodo_s_repouso', label:'Período s/ Repouso', cor:'#0d6efd',
     chave:'atestado_corpo_periodo_s_repouso',
-    vars:['nome_paciente','data'],
+    vars:['nome_paciente','data','periodo'],
     default:'A paciente {nome_paciente}, compareceu neste serviço para consulta médica no dia {data}.'
   },
   {
@@ -517,7 +517,7 @@ var TIPOS = [
   {
     id:'dia', label:'Dia', cor:'#0891b2',
     chave:'atestado_corpo_dia',
-    vars:['nome_paciente','data'],
+    vars:['nome_paciente','data','periodo'],
     default:'A paciente {nome_paciente}, compareceu neste serviço para consulta médica no dia {data} e orientei-a a permanecer o dia de hoje em repouso.'
   },
   {
@@ -549,7 +549,8 @@ var VAR_CFG = {
   quant_dias:       { label:'Quantidade de Dias',  tipo:'number',default:'1' },
   dias_extenso:     { label:'Dias por Extenso',    tipo:'text',  default:'(preenchido automaticamente)' },
   dias:             { label:'Dias (Licença)',      tipo:'number',default:'120' },
-  semanas:          { label:'Semanas de Gestação', tipo:'number',default:'39' },
+  semanas:          { label:'Semanas de Gestação', tipo:'text',  default:'39' },
+  periodo:          { label:'Período',             tipo:'select',opcoes:['manhã','tarde'], default:'manhã' },
   nome_acompanhante:{ label:'Nome do Acompanhante',tipo:'text',  default:'' },
 };
 
@@ -710,11 +711,21 @@ function _renderCampos(tipo) {
   container.innerHTML = vars.map(function(v){
     var cfg = VAR_CFG[v] || { label:v, tipo:'text', default:'' };
     var defVal = typeof cfg.default === 'function' ? cfg.default() : (cfg.default||'');
+    var controle;
+    if(cfg.tipo === 'select') {
+      controle = '<select class="form-select form-select-sm" id="campo_'+v+'">'
+        + (cfg.opcoes||[]).map(function(o){
+            return '<option value="'+esc(o)+'"'+(o===defVal?' selected':'')+'>'+esc(o)+'</option>';
+          }).join('')
+        + '</select>';
+    } else {
+      controle = '<input type="'+cfg.tipo+'" class="form-control form-control-sm" '
+        +'id="campo_'+v+'" value="'+esc(defVal)+'">';
+    }
     return '<div class="mb-3">'
       +'<label class="form-label small fw-bold">'+esc(cfg.label)+'</label>'
       +(cfg.info ? '<div class="form-text small mb-1 text-muted">'+esc(cfg.info)+'</div>' : '')
-      +'<input type="'+cfg.tipo+'" class="form-control form-control-sm" '
-        +'id="campo_'+v+'" value="'+esc(defVal)+'">'
+      +controle
       +'</div>';
   }).join('');
 
@@ -884,6 +895,9 @@ function _resolverVars(corpo, previewMode) {
 
   var swEl = document.getElementById('campo_semanas');
   if(swEl) valores['semanas'] = swEl.value;
+
+  var peEl = document.getElementById('campo_periodo');
+  if(peEl) valores['periodo'] = peEl.value;
 
   var aEl = document.getElementById('campo_nome_acompanhante');
   if(aEl) valores['nome_acompanhante'] = aEl.value;
