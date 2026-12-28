@@ -150,6 +150,7 @@
     border-color: #0d6efd !important;
     box-shadow: 0 0 0 .25rem rgba(13, 110, 253, .18) !important;
   }
+  #atestCampos .form-control::placeholder,
   .atest-campo::placeholder,
   #atestBuscaPac::placeholder,
   #atestCidBusca::placeholder { color: #8a94a3; opacity: 1; }
@@ -658,7 +659,7 @@ var VAR_CFG = {
   dias:             { label:'Dias (Licença)',      tipo:'number',default:'120' },
   semanas:          { label:'Semanas de Gestação', tipo:'text',  default:'39' },
   periodo:          { label:'Período',             tipo:'select',opcoes:['manhã','tarde'], default:'tarde' },
-  nome_acompanhante:{ label:'Nome do Acompanhante',tipo:'text',  default:'' },
+  nome_acompanhante:{ label:'Nome do Acompanhante',tipo:'text',  default:'', placeholder:'Digite aqui o nome do Acompanhante...' },
 };
 
 // ── Estado ────────────────────────────────────────────────────
@@ -847,7 +848,8 @@ function _renderCampos(tipo) {
         + '</select>';
     } else {
       controle = '<input type="'+cfg.tipo+'" class="form-control form-control-sm" '
-        +'id="campo_'+v+'" value="'+esc(defVal)+'">';
+        +'id="campo_'+v+'" value="'+esc(defVal)+'"'
+        +(cfg.placeholder ? ' placeholder="'+esc(cfg.placeholder)+'"' : '')+'>';
     }
     return '<div class="mb-3">'
       +'<label class="form-label small fw-bold">'+esc(cfg.label)+'</label>'
