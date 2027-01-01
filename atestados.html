@@ -612,51 +612,7 @@ window.atestCarregarProf = function() {
 (function(){
 'use strict';
 
-// ── Tipos de atestado ──────────────────────────────────────────
-var TIPOS = [
-  {
-    id:'periodo_repouso', label:'Período c/ Repouso', cor:'#6f42c1',
-    chave:'atestado_corpo_periodo_repouso',
-    vars:['nome_paciente','data','periodo'],
-    default:'A paciente {nome_paciente}, compareceu neste serviço para consulta médica no dia {data} e deverá permanecer o resto do dia em repouso.'
-  },
-  {
-    id:'periodo_s_repouso', label:'Período s/ Repouso', cor:'#0d6efd',
-    chave:'atestado_corpo_periodo_s_repouso',
-    vars:['nome_paciente','data','periodo'],
-    default:'A paciente {nome_paciente}, compareceu neste serviço para consulta médica no dia {data}.'
-  },
-  {
-    id:'horas', label:'Horas', cor:'#198754',
-    chave:'atestado_corpo_horas',
-    vars:['nome_paciente','data','hora_inicial','hora_final'],
-    default:'A paciente {nome_paciente}, compareceu neste serviço para consulta médica no dia {data} das {hora_inicial} às {hora_final}.'
-  },
-  {
-    id:'dia', label:'Dia', cor:'#0891b2',
-    chave:'atestado_corpo_dia',
-    vars:['nome_paciente','data','periodo'],
-    default:'A paciente {nome_paciente}, compareceu neste serviço para consulta médica no dia {data} e orientei-a a permanecer o dia de hoje em repouso.'
-  },
-  {
-    id:'acompanhante', label:'Acompanhante', cor:'#d97706',
-    chave:'atestado_corpo_acompanhante',
-    vars:['nome_acompanhante','nome_paciente','data'],
-    default:'O(A) {nome_acompanhante} compareceu neste serviço acompanhando a paciente {nome_paciente} em consulta médica no dia {data}.'
-  },
-  {
-    id:'dias', label:'Dias', cor:'#dc3545',
-    chave:'atestado_corpo_dias',
-    vars:['nome_paciente','data','quant_dias'],
-    default:'A paciente {nome_paciente}, compareceu neste serviço para consulta médica no dia {data} e orientei-a a permanecer em repouso por {quant_dias} ({dias_extenso}) dias.'
-  },
-  {
-    id:'licenca', label:'Licença', cor:'#7c3aed',
-    chave:'atestado_corpo_licenca',
-    vars:['nome_paciente','semanas','dias'],
-    default:'A paciente {nome_paciente}, encontra-se com {semanas} semanas de gestação.\nDeve, a partir da presente data, ser afastada do trabalho e obter a Licença Maternidade por {dias} dias.'
-  },
-];
+// ── Tipos de atestado: vêm do banco, por profissional (AT.tipos) ──
 
 // ── Configurações de campos por variável ───────────────────────
 var VAR_CFG = {
@@ -677,6 +633,7 @@ var AT = {
   profId:       null,
   cfg:          {},
   tipoAtual:    null,
+  tipos:        [],
   pacData:      null,
   pacsList:     [],
   cidList:      [],
@@ -786,7 +743,18 @@ window.atestCarregarProf = async function() {
   try {
     AT.cfg = await api({action:'config', id_profissional:pid});
   } catch(e){ AT.cfg = {}; }
-  if(AT.tipoAtual) _renderCampos(AT.tipoAtual);
+  try {
+    var r = await api({action:'tipos_profissional', id_profissional:pid});
+    AT.tipos = Array.isArray(r) ? r : [];
+  } catch(e){ AT.tipos = []; }
+  // trocou de profissional: o tipo escolhido antes pode não existir para este
+  AT.tipoAtual = null;
+  AT.gerado = null;
+  var tit = document.getElementById('atestCamposTitulo');
+  if(tit) tit.textContent = 'Dados do atestado';
+  var cont = document.getElementById('atestCampos');
+  if(cont) cont.innerHTML = '<div class="text-muted small text-center py-3">Selecione um tipo de atestado acima.</div>';
+  _renderTabs();
   var agData = window._atendimentoAgendaData;
   if(agData && agData.paciente_nome) {
     AT.pacData = { pcod: agData.paciente_id, Nome: agData.paciente_nome };
@@ -798,19 +766,26 @@ window.atestCarregarProf = async function() {
 function _renderTabs() {
   var bar = document.getElementById('atestTabBar');
   if (!bar) return;
-  bar.innerHTML = TIPOS.map(function(t) {
-    return '<button type="button" class="atest-tab-btn" data-tid="' + t.id + '" '
-      + 'style="--cor-tipo:' + t.cor + '" '
-      + 'onclick="atestSelecionarTipo(\'' + t.id + '\')">'
+  if (!AT.tipos.length) {
+    bar.innerHTML = '<div class="text-muted small py-2">'
+      + (AT.profId ? 'Nenhum tipo de atestado liberado para este profissional. Escolha os tipos na tela de configuração.'
+                   : 'Selecione o profissional para ver os tipos de atestado.')
+      + '</div>';
+    return;
+  }
+  bar.innerHTML = AT.tipos.map(function(t) {
+    return '<button type="button" class="atest-tab-btn" data-tid="' + esc(t.codigo) + '" '
+      + 'style="--cor-tipo:' + esc(t.cor) + '" '
+      + 'onclick="atestSelecionarTipo(\'' + esc(t.codigo) + '\')">'
       + '<span class="atest-ponto"></span>'
-      + '<span>' + esc(t.label) + '</span>'
+      + '<span>' + esc(t.nome) + '</span>'
       + '<i class="bi bi-check-lg atest-check"></i>'
       + '</button>';
   }).join('');
 }
 
 window.atestSelecionarTipo = function(tid) {
-  AT.tipoAtual = TIPOS.find(function(t) { return t.id === tid; }) || null;
+  AT.tipoAtual = AT.tipos.find(function(t) { return t.codigo === tid; }) || null;
   var bar = document.getElementById('atestTabBar');
   if (bar) {
     bar.classList.toggle('atest-pendente-alerta', !AT.tipoAtual);
@@ -819,7 +794,7 @@ window.atestSelecionarTipo = function(tid) {
     btn.classList.toggle('active', btn.dataset.tid === tid);
   });
   if (AT.tipoAtual) {
-    document.getElementById('atestCamposTitulo').textContent = AT.tipoAtual.label;
+    document.getElementById('atestCamposTitulo').textContent = AT.tipoAtual.nome;
     _renderCampos(AT.tipoAtual);
   }
 };
@@ -828,7 +803,7 @@ window.atestSelecionarTipo = function(tid) {
 // Lê o texto configurado do atestado (ou o padrão) e devolve as variáveis {x} usadas,
 // na ordem em que aparecem. nome_paciente vem da busca; dias_extenso é calculado.
 function _varsDoTexto(tipo) {
-  var texto = (AT.cfg && AT.cfg[tipo.chave]) || tipo.default || '';
+  var texto = tipo.texto || '';
   var achadas = [];
   String(texto).replace(/\{([A-Za-z0-9_]+)\}/g, function(_, v){
     if(achadas.indexOf(v) < 0) achadas.push(v);
@@ -1227,7 +1202,7 @@ window.atestGerar = function() {
     return;
   }
 
-  var corpoTpl = AT.cfg[AT.tipoAtual.chave] || AT.tipoAtual.default;
+  var corpoTpl = AT.tipoAtual.texto;
   var { texto, valores } = _resolverVars(corpoTpl, true);
 
   var cidsCodigos = (AT.cidList || []).map(item => item.cod).join(', ');
@@ -1236,7 +1211,7 @@ window.atestGerar = function() {
 
   var htmlInterno = _htmlAtestado(AT.tipoAtual, texto, {});
   document.getElementById('atestPreviewBox').innerHTML = htmlInterno.replace('prev-assin', '"> ' + htmlCidPreview + ' <div class="prev-assin');
-  document.getElementById('atestPreviewTipo').textContent = AT.tipoAtual.label;
+  document.getElementById('atestPreviewTipo').textContent = AT.tipoAtual.nome;
 
   AT.gerado = { texto: texto, valores: valores, corpoTpl: corpoTpl };
   document.getElementById('atestBtnImprimir').disabled = false;
@@ -1304,7 +1279,7 @@ window.atestSalvar = async function() {
       id_profissional:  parseInt(AT.profId),
       paciente_id:      AT.pacData ? AT.pacData.pcod : null,
       paciente_nome:    AT.pacData ? AT.pacData.Nome : null,
-      tipo_atestado:    AT.tipoAtual ? AT.tipoAtual.id : null,
+      tipo_atestado:    AT.tipoAtual ? AT.tipoAtual.codigo : null,
       corpo_renderizado: corpoRend,
       variaveis:        AT.gerado.valores,
       cid:              cidsSalvar || null,
