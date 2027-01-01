@@ -12,23 +12,23 @@
   <div class="col-lg-6">
     <div class="card shadow-sm border-0">
       <div class="card-header bg-white py-3">
-        <h5 class="mb-0"><i class="bi bi-person-lines-fill text-success me-2"></i>Carregar CSV de pacientes</h5>
+        <h5 class="mb-0"><i class="bi bi-person-lines-fill text-success me-2"></i>Carregar planilha de pacientes</h5>
       </div>
       <div class="card-body">
         <div class="alert alert-info small mb-3">
           <i class="bi bi-info-circle"></i>
           Colunas aceitas (qualquer ordem): <strong>pcod, Nome, Documento, Data_Cadastro, Data_Nascimento, Email,
           Telefone, Celular, Responsavel, Convenio, Sexo, Cidade, UF, Bairro, Endereco, Numero, Complemento, CEP</strong>.
-          O paciente é localizado pelo <strong>pcod</strong>. Arquivo CSV (separador ; , ou tabulação).
+          O paciente é localizado pelo <strong>pcod</strong> (ou pela coluna <strong>Código</strong>). Aceita <strong>Excel (.xlsx)</strong> ou CSV (separador ; , ou tabulação).
         </div>
 
         <div class="mb-3">
-          <label class="form-label fw-bold">Arquivo CSV</label>
-          <input type="file" class="form-control" id="cpArquivo" accept=".csv,.txt">
+          <label class="form-label fw-bold">Arquivo Excel (.xlsx) ou CSV</label>
+          <input type="file" class="form-control" id="cpArquivo" accept=".xlsx,.csv,.txt">
         </div>
 
         <div class="mb-3">
-          <label class="form-label fw-bold small">Codificação do arquivo</label>
+          <label class="form-label fw-bold small">Codificação do arquivo <span class="text-muted fw-normal">(só para CSV)</span></label>
           <select class="form-select form-select-sm" id="cpCodificacao">
             <option value="auto" selected>Automática (recomendado)</option>
             <option value="utf-8">UTF-8</option>
@@ -193,6 +193,144 @@
       } else campo += c;
     }
     if (campo !== '' || linha.length) { linha.push(campo); linhas.push(linha); }
+
+    return linhas.filter(function (l) { return l.some(function (v) { return String(v).trim() !== ''; }); });
+  }
+
+
+  // ───────────── leitor de Excel (.xlsx) — sem bibliotecas externas ─────────────
+  async function lerZip(buf) {
+    var dv = new DataView(buf), u8 = new Uint8Array(buf);
+    var eocd = -1;
+    for (var i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('Arquivo Excel inválido.');
+    var total = dv.getUint16(eocd + 10, true);
+    var pos = dv.getUint32(eocd + 16, true);
+    var dec = new TextDecoder('utf-8');
+    var entradas = {};
+    for (var n = 0; n < total; n++) {
+      if (dv.getUint32(pos, true) !== 0x02014b50) break;
+      var metodo = dv.getUint16(pos + 10, true);
+      var comp = dv.getUint32(pos + 20, true);
+      var nl = dv.getUint16(pos + 28, true), el_ = dv.getUint16(pos + 30, true), cl = dv.getUint16(pos + 32, true);
+      var off = dv.getUint32(pos + 42, true);
+      var nome = dec.decode(u8.subarray(pos + 46, pos + 46 + nl));
+      entradas[nome] = { metodo: metodo, comp: comp, off: off };
+      pos += 46 + nl + el_ + cl;
+    }
+    return {
+      existe: function (nome) { return !!entradas[nome]; },
+      ler: async function (nome) {
+        var e = entradas[nome];
+        if (!e) return null;
+        var ln = dv.getUint16(e.off + 26, true), le = dv.getUint16(e.off + 28, true);
+        var ini = e.off + 30 + ln + le;
+        var dados = u8.subarray(ini, ini + e.comp);
+        if (e.metodo === 0) return dec.decode(dados);
+        if (e.metodo !== 8 || typeof DecompressionStream === 'undefined') {
+          throw new Error('Este navegador não consegue abrir o Excel. Salve a planilha como CSV.');
+        }
+        var fluxo = new Blob([dados]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        return dec.decode(await new Response(fluxo).arrayBuffer());
+      }
+    };
+  }
+
+  function tags(no, nome) { return Array.prototype.slice.call(no.getElementsByTagNameNS('*', nome)); }
+  function xml(txt) { return new DOMParser().parseFromString(txt, 'application/xml'); }
+
+  function colParaIndice(ref) {
+    var letras = String(ref).replace(/[^A-Z]/gi, '').toUpperCase(), n = 0;
+    for (var i = 0; i < letras.length; i++) n = n * 26 + (letras.charCodeAt(i) - 64);
+    return n - 1;
+  }
+
+  function formatoEData(id, fmts) {
+    if ((id >= 14 && id <= 22) || (id >= 45 && id <= 47)) return true;
+    var f = fmts[id];
+    if (!f) return false;
+    f = f.replace(/"[^"]*"/g, '').replace(/\[[^\]]*\]/g, '').replace(/\\./g, '');
+    return /[dmyhs]/i.test(f);
+  }
+
+  function serialParaTexto(serial) {
+    var ms = Math.round((serial - 25569) * 86400000);
+    var d = new Date(ms);
+    var p = function (x) { return String(x).padStart(2, '0'); };
+    var data = p(d.getUTCDate()) + '/' + p(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear();
+    var hora = p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds());
+    return hora === '00:00:00' ? data : data + ' ' + hora;
+  }
+
+  async function lerXLSX(buffer) {
+    var zip = await lerZip(buffer);
+
+    var ss = [];
+    var txtSS = await zip.ler('xl/sharedStrings.xml');
+    if (txtSS) {
+      Array.prototype.forEach.call(tags(xml(txtSS), 'si'), function (si) {
+        var t = '';
+        Array.prototype.forEach.call(tags(si, 't'), function (x) {
+          if (x.parentNode.localName !== 'rPh') t += x.textContent;
+        });
+        ss.push(t);
+      });
+    }
+
+    var fmts = {}, xfs = [];
+    var txtSt = await zip.ler('xl/styles.xml');
+    if (txtSt) {
+      var dSt = xml(txtSt);
+      Array.prototype.forEach.call(tags(dSt, 'numFmt'), function (n) {
+        fmts[+n.getAttribute('numFmtId')] = n.getAttribute('formatCode');
+      });
+      var cx = tags(dSt, 'cellXfs')[0];
+      if (cx) Array.prototype.forEach.call(tags(cx, 'xf'), function (x) {
+        xfs.push(+x.getAttribute('numFmtId') || 0);
+      });
+    }
+
+    // primeira planilha do arquivo
+    var caminho = 'xl/worksheets/sheet1.xml';
+    var wb = await zip.ler('xl/workbook.xml'), rels = await zip.ler('xl/_rels/workbook.xml.rels');
+    if (wb && rels) {
+      var sh = tags(xml(wb), 'sheet')[0];
+      var rid = sh && (sh.getAttribute('r:id') || sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id'));
+      tags(xml(rels), 'Relationship').forEach(function (r) {
+        if (r.getAttribute('Id') === rid) {
+          var alvo = r.getAttribute('Target');
+          caminho = alvo.charAt(0) === '/' ? alvo.slice(1) : 'xl/' + alvo;
+        }
+      });
+    }
+    var txtSheet = await zip.ler(caminho);
+    if (!txtSheet) throw new Error('Não encontrei a planilha dentro do arquivo Excel.');
+
+    var linhas = [];
+    tags(xml(txtSheet), 'row').forEach(function (row) {
+      var linha = [];
+      Array.prototype.forEach.call(tags(row, 'c'), function (c) {
+        var idx = colParaIndice(c.getAttribute('r'));
+        var t = c.getAttribute('t');
+        var vEl = tags(c, 'v')[0];
+        var v = vEl ? vEl.textContent : '';
+        var saida = '';
+
+        if (t === 's') saida = ss[+v] || '';
+        else if (t === 'inlineStr') saida = Array.prototype.map.call(tags(c, 't'), function (x) { return x.textContent; }).join('');
+        else if (t === 'b') saida = v === '1' ? 'SIM' : 'NÃO';
+        else if (t === 'str' || t === 'e') saida = t === 'e' ? '' : v;
+        else if (v !== '' && !isNaN(+v)) {
+          var estilo = xfs[+c.getAttribute('s') || 0] || 0;
+          saida = formatoEData(estilo, fmts) ? serialParaTexto(+v) : String(+v);
+        }
+        while (linha.length < idx) linha.push('');
+        linha[idx] = saida;
+      });
+      linhas.push(linha);
+    });
 
     return linhas.filter(function (l) { return l.some(function (v) { return String(v).trim() !== ''; }); });
   }
@@ -440,28 +578,44 @@
       return;
     }
 
+    var nome = arquivo.name.toLowerCase();
+    if (/\.xls$/.test(nome)) {
+      aviso('Formato antigo', 'Arquivos .xls não são lidos. Abra no Excel e use "Salvar como" .xlsx.', 'warning');
+      return;
+    }
+    var ehExcel = /\.xlsx$/.test(nome);
+
+    function falhou(erro) {
+      registros = [];
+      el('cpPreviewBox').classList.add('d-none');
+      el('cpBtnSimular').disabled = true;
+      el('cpBtnImportar').disabled = true;
+      aviso('Erro ao processar arquivo', erro.message, 'error');
+    }
+
+    function aplicar(linhas) {
+      var resultado = montarRegistros(linhas);
+      registros = resultado.registros;
+      if (!registros.length) throw new Error('Nenhum paciente válido encontrado no arquivo.');
+      mostrarPreview(resultado.avisos);
+      el('cpBtnLimpar').disabled = false;
+      el('cpBtnSimular').disabled = false;
+      el('cpBtnImportar').disabled = false;
+    }
+
     var leitor = new FileReader();
 
-    leitor.onload = function (e) {
+    leitor.onload = async function (e) {
       try {
-        var texto = decodificar(e.target.result, el('cpCodificacao').value);
-        if (texto === null) throw new Error('Não foi possível ler o arquivo com essa codificação.');
-
-        var resultado = montarRegistros(lerCSV(texto));
-        registros = resultado.registros;
-
-        if (!registros.length) throw new Error('Nenhum paciente válido encontrado no arquivo.');
-
-        mostrarPreview(resultado.avisos);
-        el('cpBtnLimpar').disabled = false;
-        el('cpBtnSimular').disabled = false;
-        el('cpBtnImportar').disabled = false;
+        if (ehExcel) {
+          aplicar(await lerXLSX(e.target.result));
+        } else {
+          var texto = decodificar(e.target.result, el('cpCodificacao').value);
+          if (texto === null) throw new Error('Não foi possível ler o arquivo com essa codificação.');
+          aplicar(lerCSV(texto));
+        }
       } catch (erro) {
-        registros = [];
-        el('cpPreviewBox').classList.add('d-none');
-        el('cpBtnSimular').disabled = true;
-        el('cpBtnImportar').disabled = true;
-        aviso('Erro ao processar arquivo', erro.message, 'error');
+        falhou(erro);
       }
     };
 
