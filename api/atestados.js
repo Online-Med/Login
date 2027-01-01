@@ -11,6 +11,11 @@
 // POST ?action=gerar                             → salva atestado gerado
 // PATCH?id=X                                     → atualiza atestado
 // DELETE?id=X                                    → exclui atestado
+// GET  ?action=tipos_profissional&id_profissional=X → tipos que o profissional escolheu (com texto efetivo)
+// GET  ?action=tipos_config&id_profissional=X       → catálogo completo + vínculo/texto do profissional (tela de config)
+// POST ?action=tipo_salvar                          → cria/edita tipo do catálogo (módulo config_atestados)
+// POST ?action=tipo_excluir                         → exclui tipo (bloqueia se já usado em atestados emitidos)
+// POST ?action=profissional_tipos_salvar            → body {id_profissional, tipos:[{tipo_id, texto, ordem}]}
 // POST ?action=enviar_email                      → envia por e-mail o PDF escolhido (body: email, arquivo_base64)
 
 import nodemailer from 'nodemailer';
@@ -24,7 +29,9 @@ import {
 } from './_seguranca.js';
 
 // ⚠️ AJUSTE se a chave do módulo for outra (nome da página sem .html)
-const MODULOS = ['atestados', 'atendimento'];
+const MODULOS = ['atestados', 'atendimento', 'config_atestados'];
+// ações de configuração: exigem a tela de configuração liberada na árvore de direitos
+const ACOES_CONFIG = new Set(['salvar_config', 'tipo_salvar', 'tipo_excluir', 'profissional_tipos_salvar', 'tipos_config']);
 
 const RE_PACIENTE = /^[A-Za-z0-9_-]{1,40}$/;
 const RE_DATA = /^\d{4}-\d{2}-\d{2}$/;
@@ -106,6 +113,10 @@ export default async function handler(req, res) {
   const query = req.query || {};
   const action = String(query.action || '');
 
+  if (ACOES_CONFIG.has(action) && !(await exigirModulo(sessao, ['config_atestados']))) {
+    return res.status(403).json({ sucesso: false, erro: 'Sem permissão para configurar atestados.' });
+  }
+
   try {
     // ─── GET ─────────────────────────────────────────────────────
     if (method === 'GET') {
@@ -125,6 +136,63 @@ export default async function handler(req, res) {
           };
         });
 
+        return res.status(200).json(lista);
+      }
+
+      if (action === 'tipos_profissional') {
+        const idp = idValido(query.id_profissional);
+        if (!idp) return res.status(400).json({ erro: 'id_profissional inválido.' });
+
+        const v = await sb(
+          `atestado_tipos_profissional?id_profissional=eq.${idp}&select=tipo_id,texto,ordem`
+        );
+        if (!v.ok) return res.status(200).json([]);
+        const vinc = v.data || [];
+        if (!vinc.length) return res.status(200).json([]);
+
+        const t = await sb(`atestado_tipos?ativo=eq.true&select=id,codigo,nome,cor,texto_modelo,ordem`);
+        if (!t.ok) return res.status(200).json([]);
+
+        const mapa = new Map((t.data || []).map(x => [Number(x.id), x]));
+        const lista = vinc
+          .filter(x => mapa.has(Number(x.tipo_id)))
+          .map(x => {
+            const tp = mapa.get(Number(x.tipo_id));
+            const pers = String(x.texto || '').trim();
+            return {
+              id: tp.id,
+              codigo: tp.codigo,
+              nome: tp.nome,
+              cor: tp.cor,
+              texto: pers || tp.texto_modelo,
+              ordem: Number(x.ordem) || Number(tp.ordem) || 0
+            };
+          })
+          .sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome));
+
+        return res.status(200).json(lista);
+      }
+
+      if (action === 'tipos_config') {
+        // id_profissional é opcional: sem ele devolve só o catálogo
+        const idp = query.id_profissional ? idValido(query.id_profissional) : 0;
+        if (query.id_profissional && !idp) return res.status(400).json({ erro: 'id_profissional inválido.' });
+
+        const t = await sb(`atestado_tipos?select=id,codigo,nome,cor,texto_modelo,ordem,ativo&order=ordem.asc,nome.asc`);
+        if (!t.ok) return falha(res, 502, 'Erro ao carregar os tipos. As tabelas foram criadas (sql_atestado_tipos.sql)?');
+
+        const v = idp ? await sb(`atestado_tipos_profissional?id_profissional=eq.${idp}&select=tipo_id,texto,ordem`) : { ok: true, data: [] };
+        const vm = new Map(((v.ok && v.data) || []).map(x => [Number(x.tipo_id), x]));
+
+        const lista = (t.data || []).map(tp => {
+          const x = vm.get(Number(tp.id));
+          return {
+            ...tp,
+            vinculado: !!x,
+            texto_personalizado: x ? (x.texto || '') : '',
+            ordem_prof: x ? Number(x.ordem) || 0 : 0
+          };
+        });
         return res.status(200).json(lista);
       }
 
@@ -319,6 +387,103 @@ export default async function handler(req, res) {
         return ok
           ? res.status(200).json({ sucesso: true })
           : falha(res, 502, 'Erro ao salvar configurações.');
+      }
+
+      if (action === 'tipo_salvar') {
+        if (!corpoBruto || typeof corpoBruto !== 'object' || Array.isArray(corpoBruto)) {
+          return falha(res, 400, 'Dados inválidos.');
+        }
+        const nome = String(corpoBruto.nome ?? '').trim().slice(0, 60);
+        const cor = String(corpoBruto.cor ?? '#0d6efd').trim();
+        const texto = String(corpoBruto.texto_modelo ?? '').slice(0, 20000);
+        const ordem = Math.max(0, Math.min(9999, parseInt(corpoBruto.ordem, 10) || 0));
+        const ativo = corpoBruto.ativo === false ? false : true;
+
+        if (!nome) return falha(res, 400, 'Informe o nome do tipo.');
+        if (!/^#[0-9A-Fa-f]{6}$/.test(cor)) return falha(res, 400, 'Cor inválida.');
+        if (!texto.trim()) return falha(res, 400, 'Informe o texto modelo.');
+
+        const dados = { nome, cor, texto_modelo: texto, ordem, ativo };
+        const id = corpoBruto.id ? idValido(corpoBruto.id) : null;
+        if (corpoBruto.id && !id) return falha(res, 400, 'id inválido.');
+
+        if (id) {
+          // o código (slug) nunca muda: atestados já emitidos apontam para ele
+          const { ok } = await sb(`atestado_tipos?id=eq.${id}`, 'PATCH', dados, { Prefer: 'return=minimal' });
+          return ok ? res.status(200).json({ sucesso: true, id }) : falha(res, 502, 'Não foi possível salvar o tipo.');
+        }
+
+        const base = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+          .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'tipo';
+        const ex = await sb(`atestado_tipos?codigo=like.${encodeURIComponent(base)}*&select=codigo&limit=200`);
+        const usados = new Set(((ex.ok && ex.data) || []).map(x => x.codigo));
+        let codigo = base, n = 2;
+        while (usados.has(codigo)) codigo = `${base}_${n++}`;
+
+        const { ok, data } = await sb('atestado_tipos', 'POST', { ...dados, codigo }, { Prefer: 'return=representation' });
+        if (!ok) return falha(res, 502, 'Não foi possível criar o tipo.');
+        const criado = Array.isArray(data) ? data[0] : data;
+        return res.status(200).json({ sucesso: true, id: criado?.id, codigo });
+      }
+
+      if (action === 'tipo_excluir') {
+        const id = idValido(corpoBruto?.id);
+        if (!id) return falha(res, 400, 'id inválido.');
+
+        const t = await sb(`atestado_tipos?id=eq.${id}&select=codigo&limit=1`);
+        if (!t.ok || !Array.isArray(t.data) || !t.data.length) return falha(res, 404, 'Tipo não encontrado.');
+
+        const usado = await sb(`atestados?tipo_atestado=eq.${encodeURIComponent(t.data[0].codigo)}&select=id&limit=1`);
+        if (usado.ok && Array.isArray(usado.data) && usado.data.length) {
+          return falha(res, 409, 'Este tipo já foi usado em atestados emitidos. Desative-o em vez de excluir.');
+        }
+
+        const { ok } = await sb(`atestado_tipos?id=eq.${id}`, 'DELETE');
+        return ok ? res.status(200).json({ sucesso: true }) : falha(res, 502, 'Não foi possível excluir.');
+      }
+
+      if (action === 'profissional_tipos_salvar') {
+        const idp = idValido(corpoBruto?.id_profissional);
+        if (!idp) return falha(res, 400, 'id_profissional inválido.');
+        if (!isAdmin && idp !== meuId) {
+          return falha(res, 403, 'Você só pode alterar os seus próprios tipos.');
+        }
+
+        const tipos = Array.isArray(corpoBruto.tipos) ? corpoBruto.tipos : null;
+        if (!tipos || tipos.length > 100) return falha(res, 400, 'Dados inválidos.');
+
+        const linhas = [];
+        const vistos = new Set();
+        for (const x of tipos) {
+          const tid = idValido(x?.tipo_id);
+          if (!tid) return falha(res, 400, 'tipo_id inválido.');
+          if (vistos.has(tid)) continue;
+          vistos.add(tid);
+          linhas.push({
+            id_profissional: idp,
+            tipo_id: tid,
+            texto: String(x.texto ?? '').trim() ? String(x.texto).slice(0, 20000) : null,
+            ordem: Math.max(0, Math.min(9999, parseInt(x.ordem, 10) || 0))
+          });
+        }
+
+        // remove os vínculos que saíram da lista
+        const filtro = linhas.length
+          ? `&tipo_id=not.in.(${linhas.map(l => l.tipo_id).join(',')})`
+          : '';
+        const del = await sb(`atestado_tipos_profissional?id_profissional=eq.${idp}${filtro}`, 'DELETE');
+        if (!del.ok) return falha(res, 502, 'Erro ao salvar os tipos.');
+
+        if (linhas.length) {
+          const up = await sb(
+            'atestado_tipos_profissional?on_conflict=id_profissional,tipo_id',
+            'POST',
+            linhas,
+            { Prefer: 'resolution=merge-duplicates,return=minimal' }
+          );
+          if (!up.ok) return falha(res, 502, 'Erro ao salvar os tipos.');
+        }
+        return res.status(200).json({ sucesso: true });
       }
 
       if (action === 'gerar') {
