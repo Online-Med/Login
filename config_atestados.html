@@ -72,7 +72,12 @@
     </li>
     <li class="nav-item">
       <button class="nav-link" data-bs-toggle="tab" data-bs-target="#cfgAtTabCorpos">
-        <i class="bi bi-file-text text-success"></i> Corpos dos Atestados
+        <i class="bi bi-file-text text-success"></i> Tipos do Profissional
+      </button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link" data-bs-toggle="tab" data-bs-target="#cfgAtTabCatalogo">
+        <i class="bi bi-collection text-warning"></i> Catálogo de Tipos
       </button>
     </li>
   </ul>
@@ -133,8 +138,9 @@
     <div class="tab-pane fade" id="cfgAtTabCorpos">
       <div class="alert alert-info py-2 small mb-3">
         <i class="bi bi-info-circle"></i>
-        Use as variáveis abaixo clicando nelas para inserir no ponto do cursor.
-        Elas serão substituídas pelos dados reais na hora de emitir o atestado.
+        Marque os tipos que este profissional quer ver na tela de Atestados. O texto de cada tipo pode ser
+        ajustado para o profissional; se ficar igual ao texto modelo, o profissional acompanha qualquer mudança feita no modelo.
+        Clique nas variáveis abaixo para inserir no ponto do cursor.
       </div>
       <div class="mb-3">
         <span class="fw-bold small me-2">Variáveis disponíveis:</span>
@@ -151,6 +157,66 @@
       </div>
 
       <div id="cfgAtCorposLista"></div>
+    </div>
+
+    <!-- ── ABA: CATÁLOGO ─────── -->
+    <div class="tab-pane fade" id="cfgAtTabCatalogo">
+      <div class="alert alert-info py-2 small mb-3">
+        <i class="bi bi-info-circle"></i>
+        Aqui ficam os tipos de atestado do sistema (vale para todos os profissionais). O <strong>texto modelo</strong> é o
+        padrão; cada profissional escolhe na aba anterior quais tipos quer ver e pode ter um texto próprio.
+        Tipos já usados em atestados emitidos não podem ser excluídos — desative-os.
+      </div>
+
+      <div class="card border-0 shadow-sm mb-3 d-none" id="cfgAtTipoForm">
+        <div class="card-header bg-white py-2 fw-bold small" id="cfgAtTipoFormTitulo">Novo tipo</div>
+        <div class="card-body">
+          <input type="hidden" id="cfgAtTipoId">
+          <div class="row g-3">
+            <div class="col-md-5">
+              <label class="form-label small fw-bold">Nome (aparece na caixinha)</label>
+              <input type="text" class="form-control form-control-sm" id="cfgAtTipoNome" maxlength="60">
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small fw-bold">Cor</label>
+              <input type="color" class="form-control form-control-color" id="cfgAtTipoCor" value="#0d6efd">
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small fw-bold">Ordem</label>
+              <input type="number" class="form-control form-control-sm" id="cfgAtTipoOrdem" min="0" value="0">
+            </div>
+            <div class="col-md-3 d-flex align-items-end">
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="cfgAtTipoAtivo" checked>
+                <label class="form-check-label small" for="cfgAtTipoAtivo">Ativo</label>
+              </div>
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-bold">Texto modelo</label>
+              <textarea class="form-control form-control-sm" id="cfgAtTipoTexto" rows="4"
+                        style="font-size:.83rem;line-height:1.55"
+                        onfocus="CFG.campoFocado=this" onclick="CFG.campoFocado=this"></textarea>
+            </div>
+          </div>
+          <div class="mt-3 d-flex gap-2">
+            <button class="btn btn-sm btn-primary" onclick="cfgAtTipoSalvar()"><i class="bi bi-check2"></i> Salvar tipo</button>
+            <button class="btn btn-sm btn-outline-secondary" onclick="cfgAtTipoCancelar()">Cancelar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-2 d-flex align-items-center">
+          <span class="fw-bold small">Tipos cadastrados</span>
+          <button class="btn btn-sm btn-success ms-auto" onclick="cfgAtTipoNovo()"><i class="bi bi-plus-lg"></i> Novo tipo</button>
+        </div>
+        <div class="table-responsive">
+          <table class="cfgat-table">
+            <thead><tr><th>Ordem</th><th>Tipo</th><th>Texto modelo</th><th>Situação</th><th style="width:90px"></th></tr></thead>
+            <tbody id="cfgAtCatalogoLista"><tr><td colspan="5" class="text-muted text-center py-3">Carregando...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
     </div>
 
   </div><!-- /tab-content -->
@@ -185,25 +251,7 @@
 (function(){
 'use strict';
 
-// ── Tipos de atestado ──────────────────────────────────────────
-var TIPOS = [
-  { id:'periodo_repouso',   label:'Período c/ Repouso',  chave:'atestado_corpo_periodo_repouso',
-    default:'A paciente {nome_paciente}, compareceu neste serviço para consulta médica no dia {data} e deverá permanecer o resto do dia em repouso.' },
-  { id:'periodo_s_repouso', label:'Período s/ Repouso',  chave:'atestado_corpo_periodo_s_repouso',
-    default:'A paciente {nome_paciente}, compareceu neste serviço para consulta médica no dia {data}.' },
-  { id:'horas',             label:'Horas',               chave:'atestado_corpo_horas',
-    default:'A paciente {nome_paciente}, compareceu neste serviço para consulta médica no dia {data} das {hora_inicial} às {hora_final}.' },
-  { id:'dia',               label:'Dia',                 chave:'atestado_corpo_dia',
-    default:'A paciente {nome_paciente}, compareceu neste serviço para consulta médica no dia {data} e orientei-a a permanecer o dia de hoje em repouso.' },
-  { id:'acompanhante',      label:'Acompanhante',        chave:'atestado_corpo_acompanhante',
-    default:'O(A) {nome_acompanhante} compareceu neste serviço acompanhando a paciente {nome_paciente} em consulta médica no dia {data}.' },
-  { id:'dias',              label:'Dias',                chave:'atestado_corpo_dias',
-    default:'A paciente {nome_paciente}, compareceu neste serviço para consulta médica no dia {data} e orientei-a a permanecer em repouso por {quant_dias} ({dias_extenso}) dias.' },
-  { id:'licenca',           label:'Licença',             chave:'atestado_corpo_licenca',
-    default:'A paciente {nome_paciente}, encontra-se com {semanas} semanas de gestação.\nDeve, a partir da presente data, ser afastada do trabalho e obter a Licença Maternidade por {dias} dias.' },
-];
-
-var CFG = { profId: null, dados: {}, campoFocado: null };
+var CFG = { profId: null, dados: {}, campoFocado: null, catalogo: [] };
 
 // ── API ──────────────────────────────────────────────────────
 async function api(params, method, body) {
@@ -214,6 +262,7 @@ async function api(params, method, body) {
   return r.json();
 }
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function _erro(t){ if(window.Swal) Swal.fire({icon:'error',title:'Atenção',text:t,confirmButtonColor:'#dc3545'}); else alert(t); }
 
 // ── Profissionais ─────────────────────────────────────────────
 async function cfgAtInit() {
@@ -226,6 +275,15 @@ async function cfgAtInit() {
       sel.appendChild(o);
     });
   } catch(e){ console.error(e); }
+  await _carregarCatalogo();
+}
+
+async function _carregarCatalogo() {
+  try {
+    var r = await api({action:'tipos_config', id_profissional: CFG.profId || ''});
+    CFG.catalogo = Array.isArray(r) ? r : [];
+  } catch(e){ CFG.catalogo = []; }
+  _renderCatalogo();
   _renderCorpos();
 }
 
@@ -238,6 +296,7 @@ window.cfgAtCarregar = async function() {
     CFG.dados = await api({action:'config', id_profissional:pid});
   } catch(e){ CFG.dados = {}; }
   _preencherCampos();
+  await _carregarCatalogo();
 };
 
 function _preencherCampos() {
@@ -246,30 +305,124 @@ function _preencherCampos() {
     var el = document.getElementById('cfgAt_'+k);
     if(el) el.value = d['atestado_'+k] || '';
   });
-  TIPOS.forEach(function(t){
-    var ta = document.getElementById('corpo_'+t.id);
-    if(ta) ta.value = d[t.chave] || t.default;
-  });
 }
 
+// ── Aba: tipos do profissional ────────────────────────────────
 function _renderCorpos() {
   var container = document.getElementById('cfgAtCorposLista');
-  container.innerHTML = TIPOS.map(function(t){
-    return '<div class="card border-0 shadow-sm mb-3">'
-      +'<div class="card-header bg-white py-2 d-flex align-items-center gap-2">'
-        +'<span class="fw-bold small"><i class="bi bi-file-text text-success me-1"></i>'+esc(t.label)+'</span>'
-        +'<code class="small text-muted ms-2">'+esc(t.chave)+'</code>'
+  if(!CFG.profId) {
+    container.innerHTML = '<div class="text-muted small">Selecione o profissional acima.</div>';
+    return;
+  }
+  var lista = CFG.catalogo.filter(function(t){ return t.ativo || t.vinculado; });
+  if(!lista.length) {
+    container.innerHTML = '<div class="text-muted small">Nenhum tipo cadastrado. Crie na aba "Catálogo de Tipos".</div>';
+    return;
+  }
+  container.innerHTML = lista.map(function(t){
+    var txt = t.texto_personalizado || t.texto_modelo;
+    return '<div class="card border-0 shadow-sm mb-3" data-tipo="'+t.id+'">'
+      +'<div class="card-header bg-white py-2 d-flex align-items-center gap-3 flex-wrap">'
+        +'<div class="form-check mb-0">'
+          +'<input class="form-check-input cfgat-vinc" type="checkbox" id="vinc_'+t.id+'"'+(t.vinculado?' checked':'')+'>'
+          +'<label class="form-check-label fw-bold small" for="vinc_'+t.id+'">'
+            +'<span class="tipo-pill" style="color:'+esc(t.cor)+'">'+esc(t.nome)+'</span>'
+            +(t.ativo?'':' <span class="badge bg-secondary">inativo</span>')
+          +'</label>'
+        +'</div>'
+        +'<span class="small text-muted">mostrar na tela de Atestados</span>'
+        +'<div class="ms-auto d-flex align-items-center gap-2">'
+          +'<label class="small text-muted mb-0">Ordem</label>'
+          +'<input type="number" min="0" class="form-control form-control-sm" style="width:70px" id="ord_'+t.id+'" value="'+(t.vinculado?t.ordem_prof:t.ordem)+'">'
+          +'<button class="btn btn-sm btn-outline-secondary" onclick="cfgAtRestaurar('+t.id+')" title="Voltar ao texto modelo"><i class="bi bi-arrow-counterclockwise"></i> Texto modelo</button>'
+        +'</div>'
       +'</div>'
       +'<div class="card-body py-2">'
         +'<textarea class="form-control form-control-sm" id="corpo_'+t.id+'" rows="4" '
           +'style="font-size:.83rem;line-height:1.55" '
-          +'onfocus="CFG.campoFocado=this" onclick="CFG.campoFocado=this">'
-          +esc(t.default)
-        +'</textarea>'
+          +'onfocus="CFG.campoFocado=this" onclick="CFG.campoFocado=this">'+esc(txt)+'</textarea>'
       +'</div>'
       +'</div>';
   }).join('');
 }
+
+window.cfgAtRestaurar = function(id) {
+  var t = CFG.catalogo.find(function(x){ return x.id === id; });
+  var ta = document.getElementById('corpo_'+id);
+  if(t && ta) ta.value = t.texto_modelo;
+};
+
+// ── Aba: catálogo ─────────────────────────────────────────────
+function _renderCatalogo() {
+  var tb = document.getElementById('cfgAtCatalogoLista');
+  if(!CFG.catalogo.length) {
+    tb.innerHTML = '<tr><td colspan="5" class="text-muted text-center py-3">Nenhum tipo cadastrado.</td></tr>';
+    return;
+  }
+  tb.innerHTML = CFG.catalogo.map(function(t){
+    var resumo = String(t.texto_modelo||'');
+    if(resumo.length > 110) resumo = resumo.slice(0,110)+'…';
+    return '<tr>'
+      +'<td>'+esc(t.ordem)+'</td>'
+      +'<td><span class="tipo-pill" style="color:'+esc(t.cor)+'">'+esc(t.nome)+'</span><div class="small text-muted"><code>'+esc(t.codigo)+'</code></div></td>'
+      +'<td class="small">'+esc(resumo)+'</td>'
+      +'<td>'+(t.ativo?'<span class="badge bg-success">Ativo</span>':'<span class="badge bg-secondary">Inativo</span>')+'</td>'
+      +'<td class="text-end text-nowrap">'
+        +'<button class="btn btn-sm btn-outline-primary me-1" onclick="cfgAtTipoEditar('+t.id+')" title="Editar"><i class="bi bi-pencil"></i></button>'
+        +'<button class="btn btn-sm btn-outline-danger" onclick="cfgAtTipoExcluir('+t.id+')" title="Excluir"><i class="bi bi-trash"></i></button>'
+      +'</td></tr>';
+  }).join('');
+}
+
+function _abrirFormTipo(t) {
+  document.getElementById('cfgAtTipoFormTitulo').textContent = t ? 'Editar tipo' : 'Novo tipo';
+  document.getElementById('cfgAtTipoId').value = t ? t.id : '';
+  document.getElementById('cfgAtTipoNome').value = t ? t.nome : '';
+  document.getElementById('cfgAtTipoCor').value = t ? t.cor : '#0d6efd';
+  document.getElementById('cfgAtTipoOrdem').value = t ? t.ordem : (CFG.catalogo.length+1);
+  document.getElementById('cfgAtTipoAtivo').checked = t ? !!t.ativo : true;
+  document.getElementById('cfgAtTipoTexto').value = t ? t.texto_modelo : '';
+  document.getElementById('cfgAtTipoForm').classList.remove('d-none');
+  document.getElementById('cfgAtTipoNome').focus();
+}
+window.cfgAtTipoNovo = function(){ _abrirFormTipo(null); };
+window.cfgAtTipoEditar = function(id){ _abrirFormTipo(CFG.catalogo.find(function(x){ return x.id === id; })); };
+window.cfgAtTipoCancelar = function(){ document.getElementById('cfgAtTipoForm').classList.add('d-none'); };
+
+window.cfgAtTipoSalvar = async function() {
+  var corpo = {
+    nome: document.getElementById('cfgAtTipoNome').value.trim(),
+    cor: document.getElementById('cfgAtTipoCor').value,
+    ordem: parseInt(document.getElementById('cfgAtTipoOrdem').value,10) || 0,
+    ativo: document.getElementById('cfgAtTipoAtivo').checked,
+    texto_modelo: document.getElementById('cfgAtTipoTexto').value
+  };
+  var id = document.getElementById('cfgAtTipoId').value;
+  if(id) corpo.id = parseInt(id,10);
+  if(!corpo.nome) return _erro('Informe o nome do tipo.');
+  if(!corpo.texto_modelo.trim()) return _erro('Informe o texto modelo.');
+  try {
+    var r = await api({action:'tipo_salvar'}, 'POST', corpo);
+    if(!r || r.sucesso === false) throw new Error((r && r.erro) || 'Erro ao salvar.');
+    cfgAtTipoCancelar();
+    await _carregarCatalogo();
+  } catch(e){ _erro(e.message); }
+};
+
+window.cfgAtTipoExcluir = async function(id) {
+  var t = CFG.catalogo.find(function(x){ return x.id === id; });
+  if(!t) return;
+  var ok = window.Swal
+    ? (await Swal.fire({icon:'warning',title:'Excluir o tipo "'+t.nome+'"?',text:'Ele some da lista de todos os profissionais.',
+        showCancelButton:true,confirmButtonText:'Excluir',cancelButtonText:'Cancelar',confirmButtonColor:'#dc3545'})).isConfirmed
+    : confirm('Excluir o tipo "'+t.nome+'"?');
+  if(!ok) return;
+  try {
+    var r = await api({action:'tipo_excluir'}, 'POST', {id:id});
+    if(!r || r.sucesso === false) throw new Error((r && r.erro) || 'Erro ao excluir.');
+    await _carregarCatalogo();
+  } catch(e){ _erro(e.message); }
+};
 
 // ── Inserir variável no cursor ────────────────────────────────
 window.cfgAtInserirVar = function(v) {
@@ -304,20 +457,26 @@ window.cfgAtSalvar = async function() {
     });
   });
 
-  // Corpos
-  TIPOS.forEach(function(t){
-    var ta = document.getElementById('corpo_'+t.id);
-    if(ta) registros.push({
-      mascara:'tipo_atestado',
-      chave_config: t.chave,
-      id_profissional: pid,
-      valor: ta.value
-    });
-  });
-
   try {
     var r = await api({action:'salvar_config'}, 'POST', registros);
     if(r && r.sucesso === false) throw new Error(r.erro);
+
+    // tipos escolhidos para este profissional (texto igual ao modelo = sem personalização)
+    var tipos = [];
+    CFG.catalogo.forEach(function(t){
+      var cb = document.getElementById('vinc_'+t.id);
+      if(!cb || !cb.checked) return;
+      var ta = document.getElementById('corpo_'+t.id);
+      var txt = ta ? ta.value : '';
+      tipos.push({
+        tipo_id: t.id,
+        texto: (txt.trim() === String(t.texto_modelo).trim()) ? '' : txt,
+        ordem: parseInt(document.getElementById('ord_'+t.id).value,10) || 0
+      });
+    });
+    var r2 = await api({action:'profissional_tipos_salvar'}, 'POST', {id_profissional: pid, tipos: tipos});
+    if(!r2 || r2.sucesso === false) throw new Error((r2 && r2.erro) || 'Erro ao salvar os tipos.');
+    await _carregarCatalogo();
     var msg = document.getElementById('cfgAtMsg');
     msg.classList.remove('d-none');
     setTimeout(function(){ msg.classList.add('d-none'); }, 3000);
@@ -328,36 +487,58 @@ window.cfgAtSalvar = async function() {
 
 // ── SQL ───────────────────────────────────────────────────────
 window.cfgAtSQL = function() {
-  document.getElementById('cfgAtSQLContent').textContent = `-- Execute no SQL Editor do Supabase
+  document.getElementById('cfgAtSQLContent').textContent = `-- Tipos de atestado dinâmicos (catálogo + vínculo por profissional)
+-- Rode no SQL Editor do Supabase. Pode rodar mais de uma vez.
 
--- 1. Tabela de configurações (caso não exista)
-CREATE TABLE IF NOT EXISTS configuracoes (
-  id             bigserial,
-  mascara        text NOT NULL,
-  chave_config   text NOT NULL,
-  id_profissional int NOT NULL,
-  valor          text,
-  updated_at     timestamptz DEFAULT now(),
-  PRIMARY KEY (mascara, chave_config, id_profissional)
+create table if not exists public.atestado_tipos (
+  id            bigint generated always as identity primary key,
+  codigo        text not null unique,          -- slug; é o que fica gravado em atestados.tipo_atestado
+  nome          text not null,
+  cor           text not null default '#0d6efd',
+  texto_modelo  text not null default '',
+  ordem         int  not null default 0,
+  ativo         boolean not null default true,
+  created_at    timestamptz not null default now()
 );
-CREATE INDEX IF NOT EXISTS idx_config_prof ON configuracoes(id_profissional);
 
--- 2. Tabela de atestados gerados
-CREATE TABLE IF NOT EXISTS atestados (
-  id               bigserial PRIMARY KEY,
-  id_profissional  int,
-  paciente_id      text,
-  paciente_nome    text,
-  tipo_atestado    text,
-  corpo_renderizado text,
-  variaveis        jsonb DEFAULT '{}',
-  cid              text,
-  data_emissao     date,
-  hora_emissao     text,
-  created_at       timestamptz DEFAULT now()
+create table if not exists public.atestado_tipos_profissional (
+  id_profissional int    not null,
+  tipo_id         bigint not null references public.atestado_tipos(id) on delete cascade,
+  texto           text,                        -- null = usa o texto_modelo do tipo
+  ordem           int    not null default 0,
+  primary key (id_profissional, tipo_id)
 );
-CREATE INDEX IF NOT EXISTS idx_atestados_pac ON atestados(paciente_id);
-CREATE INDEX IF NOT EXISTS idx_atestados_prof ON atestados(id_profissional);`;
+
+create index if not exists idx_atip_prof on public.atestado_tipos_profissional (id_profissional);
+
+alter table public.atestado_tipos enable row level security;
+alter table public.atestado_tipos_profissional enable row level security;
+
+-- Os 7 tipos que já existiam
+insert into public.atestado_tipos (codigo, nome, cor, texto_modelo, ordem) values
+  ('periodo_repouso', 'Período c/ Repouso', '#6f42c1', 'A paciente {nome_paciente}, compareceu neste serviço para consulta médica no dia {data} e deverá permanecer o resto do dia em repouso.', 1),
+  ('periodo_s_repouso', 'Período s/ Repouso', '#0d6efd', 'A paciente {nome_paciente}, compareceu neste serviço para consulta médica no dia {data}.', 2),
+  ('horas', 'Horas', '#198754', 'A paciente {nome_paciente}, compareceu neste serviço para consulta médica no dia {data} das {hora_inicial} às {hora_final}.', 3),
+  ('dia', 'Dia', '#0891b2', 'A paciente {nome_paciente}, compareceu neste serviço para consulta médica no dia {data} e orientei-a a permanecer o dia de hoje em repouso.', 4),
+  ('acompanhante', 'Acompanhante', '#d97706', 'O(A) {nome_acompanhante} compareceu neste serviço acompanhando a paciente {nome_paciente} em consulta médica no dia {data}.', 5),
+  ('dias', 'Dias', '#dc3545', 'A paciente {nome_paciente}, compareceu neste serviço para consulta médica no dia {data} e orientei-a a permanecer em repouso por {quant_dias} ({dias_extenso}) dias.', 6),
+  ('licenca', 'Licença', '#7c3aed', 'A paciente {nome_paciente}, encontra-se com {semanas} semanas de gestação.'||chr(10)||'Deve, a partir da presente data, ser afastada do trabalho e obter a Licença Maternidade por {dias} dias.', 7)
+on conflict (codigo) do nothing;
+
+-- Migração: todo médico/profissional com agenda passa a ver os 7 tipos,
+-- mantendo o texto que já tinha salvo em "configuracoes" (se diferente do modelo).
+insert into public.atestado_tipos_profissional (id_profissional, tipo_id, texto, ordem)
+select u.id_profissional, t.id,
+       nullif(nullif(trim(coalesce(
+         (select max(c.valor) from public.configuracoes c
+           where c.id_profissional = u.id_profissional
+             and c.chave_config = 'atestado_corpo_' || t.codigo), '')), ''), t.texto_modelo),
+       t.ordem
+from public.usuarios u
+cross join public.atestado_tipos t
+where u.tem_agenda = 'SIM' or u.perfil = 'MEDICO'
+on conflict (id_profissional, tipo_id) do nothing;
+`;
   abrirModal('cfgAtModalSQL');
 };
 
